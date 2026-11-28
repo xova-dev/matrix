@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   recover:
-    uses: xova-dev/actions/.github/workflows/docs-recover.yml@befd593ec8c5d899b2fbeb7135142a455b8dba97
+    uses: xova-dev/actions/.github/workflows/docs-recover.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
     permissions:
       contents: read
       id-token: write

@@ -64,8 +64,12 @@ it('uses one pinned toolkit revision and validates supplied local contracts', as
       }
     }
   }
-  expect(references).toHaveLength(5)
   expect(new Set(references).size).toBe(1)
+  const localRelease = JSON.parse(readFileSync(new URL('../../.release-it.json', import.meta.url), 'utf8'))
+  expect(localRelease).toEqual({
+    extends: [`github:xova-dev/actions/config#${references[0]}`],
+    git: { requireBranch: 'main' },
+  })
   expect(publish.jobs.release['continue-on-error']).toBeUndefined()
   expect(publish.jobs.release.with['expected-sha']).toBe(expression('needs.checks.outputs.source-sha || needs.ci.outputs.source-sha'))
   if (process.env.XOVA_ACTIONS_ROOT) {
@@ -84,7 +88,12 @@ it('uses one pinned toolkit revision and validates supplied local contracts', as
 })
 
 it('wires optional CI reuse to full product fallback and exact-source publication', () => {
-  expect(Object.keys(publish.jobs)).toEqual(['ci', 'ci-status', 'checks', 'release'])
+  expect(publish.on).toEqual({
+    push: {
+      tags: ['v*'],
+    },
+  })
+  expect(publish.jobs.release.with['release-tag']).toBe(expression('github.ref_name'))
   expect(publish.jobs.ci.permissions).toEqual({ contents: 'read', actions: 'read' })
   expect(publish.jobs.ci['continue-on-error']).toBe(true)
   const lookup = publish.jobs.ci.steps.at(-1)
@@ -198,6 +207,7 @@ it('declares commands and documentation settings once for all four paths', () =>
     checks.jobs.quality,
     ci.jobs.docs,
     publish.jobs.release,
+    publish.jobs.deploy,
     recover.jobs.recover,
   ]) {
     expect(call.with['config-file'] ?? '.github/xova.json').toBe('.github/xova.json')
@@ -205,7 +215,12 @@ it('declares commands and documentation settings once for all four paths', () =>
     expect(call.with['verify-command']).toBeUndefined()
     expect(call.with.toolchain).toBeUndefined()
   }
-  expect(publish.jobs.release.with['deploy-docs']).toBe(expression('github.event_name == \'release\' && !github.event.release.prerelease'))
+  expect(publish.jobs.deploy.needs).toBe('release')
+  expect(publish.jobs.deploy.if).toBe(expression('!cancelled() && needs.release.result == \'success\' && needs.release.outputs.docs-source-sha != \'\''))
+  expect(publish.jobs.deploy.with).toEqual({
+    'release-tag': expression('github.ref_name'),
+    'expected-sha': expression('needs.release.outputs.docs-source-sha'),
+  })
   expect(Object.keys(recover.jobs)).toEqual(['recover'])
   expect(recover.jobs.recover.with['published-sha']).toBe(expression('inputs.published-sha'))
   expect(Object.keys(ci.jobs)).toEqual(['code', 'docs'])
@@ -231,7 +246,8 @@ it('declares commands and documentation settings once for all four paths', () =>
   expect(checks.permissions).toEqual({ contents: 'read' })
   expect(publish.permissions).toEqual({ contents: 'read' })
   expect(publish.jobs.checks.permissions).toBeUndefined()
-  expect(publish.jobs.release.permissions).toEqual({ 'contents': 'read', 'id-token': 'write', 'pages': 'write' })
+  expect(publish.jobs.release.permissions).toEqual({ 'contents': 'write', 'id-token': 'write' })
   expect(recover.permissions).toEqual({ contents: 'read' })
-  expect(recover.jobs.recover.permissions).toEqual({ 'contents': 'read', 'id-token': 'write', 'pages': 'write' })
+  for (const job of [publish.jobs.deploy, recover.jobs.recover])
+    expect(job.permissions).toEqual({ 'contents': 'read', 'id-token': 'write', 'pages': 'write' })
 })

@@ -1,14 +1,7 @@
 name: Publish
 on:
-  release:
-    types:
-      - published
-  workflow_dispatch:
-    inputs:
-      release-tag:
-        description: Existing release tag; run this workflow at the same tag
-        type: string
-        required: true
+  push:
+    tags: ['v*']
 permissions:
   contents: read
 jobs:
@@ -28,7 +21,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - id: ci
-        uses: xova-dev/actions/actions/checked-ci@befd593ec8c5d899b2fbeb7135142a455b8dba97
+        uses: xova-dev/actions/actions/checked-ci@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
         with:
           expected-sha: ${{ github.sha }}
   ci-status:
@@ -57,12 +50,21 @@ jobs:
   release:
     needs: [ci, checks]
     if: ${{ !cancelled() && needs.ci.result != 'skipped' && needs.ci.outputs.input-error != 'true' && ((needs.checks.result == 'success' && needs.checks.outputs.source-sha == github.sha) || (needs.ci.result == 'success' && needs.checks.result == 'skipped' && needs.ci.outputs.source-sha == github.sha)) }}
-    uses: xova-dev/actions/.github/workflows/release.yml@befd593ec8c5d899b2fbeb7135142a455b8dba97
+    uses: xova-dev/actions/.github/workflows/release.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      release-tag: ${{ github.ref_name }}
+      expected-sha: ${{ needs.checks.outputs.source-sha || needs.ci.outputs.source-sha }}
+  deploy:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.docs-source-sha != '' }}
+    uses: xova-dev/actions/.github/workflows/docs-deploy.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
     permissions:
       contents: read
-      id-token: write
       pages: write
+      id-token: write
     with:
-      release-tag: ${{ github.event.release.tag_name || inputs.release-tag }}
-      expected-sha: ${{ needs.checks.outputs.source-sha || needs.ci.outputs.source-sha }}
-      deploy-docs: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      expected-sha: ${{ needs.release.outputs.docs-source-sha }}
+      release-tag: ${{ github.ref_name }}

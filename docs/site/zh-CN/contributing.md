@@ -18,14 +18,16 @@ pnpm lint:fix
 
 ## 发布准备与交付
 
-原生 release-it 从 .release-it.json 固定的修订继承准备预设。使用明确的目标版本；下面的 0.4.0 仅为示例。预设关闭 Git 交付、npm 发布以及 GitHub/GitLab Release：
+在干净、与 `origin/main` 同步且跟踪它的本地 `main` 上运行原生 release-it。先提交必要的迁移指南，再预览目标版本和自动生成的发布说明（以 `0.5.0` 为例）：
 
 ```bash
-mise exec -- pnpm exec release-it 0.4.0 --ci --dry-run
-mise exec -- pnpm exec release-it 0.4.0 --ci
+mise exec -- pnpm exec release-it 0.5.0 --ci --dry-run
 ```
 
-准备要求工作区干净，更新包版本和根 `CHANGELOG.md`。预览成功不代表执行了项目检查。审查差异和暂存区：官方插件可能暂存新建的 changelog。失败时保留部分结果。检查记录并补充必要的迁移文档、示例或代码；候选提交不限制为版本和 changelog 文件，标题也不豁免检查。提交、标签、推送和创建 GitHub Release 继续分别遵循授权；创建 GitHub Release 会触发发布。
+**仅在已授权正式发布时**运行 `mise exec -- pnpm exec release-it 0.5.0 --ci`。它会更新版本和根 `CHANGELOG.md`、提交、打标签并推送。需要 Git 推送权限，不需要本地 GitHub API token。推送 `v*` 标签触发 `Publish`：CI 校验候选、发布 npm，再用该标签的 changelog 创建 GitHub Release。手动创建 Release 不会触发发包。
+
+如果标签已推送，查看该标签的运行，不要重新升版或移动标签。检查偶发失败可用 **Re-run failed jobs**；npm 已成功但公告失败，只重跑公告任务。若 npm 结果不明（包括回执失败），先核对 registry 和 provenance，不要直接重跑。确认已发包和原标签 SHA 后，可用该标签的发布说明手动补建缺失的 Release，保留预发布标记，不要为修复公告而重新发包。
+
 CI 和发布共用产品自己的 `checks.yml`，命令和文档参数统一声明在 `.github/xova.json`。质量任务调用共享 `check.yml`；必需的 Linux/Windows 兼容性任务保留产品所有权，在质量检查成功后启动。普通 CI 可以使用共享纯文档判断。Publish 先查询精确原生 SHA 的完整成功 CI，包括这些产品任务；没有合格证据时，包括纯文档精简运行、查询失败或超时，执行完整 `checks.yml`；致命查询输入错误阻断发布。只有合格 CI，或成功且返回精确 SHA 的完整回退，才能进入共享 `release.yml`。只有查询任务授予 actions:read 并容忍可恢复故障，完整产品检查和发布不容错。通用 setup、配置校验、来源/恢复门禁与上游行为回归归 Xova Actions 维护。共享工作流默认读取 .github/xova.json，命令/setup 不提供工作流输入覆盖；文档检查、发布构建和恢复统一使用 check(kind=docs)，自定义任务仍可直接组合操作 actions。
 
 标准 CI 和 Publish 回退在 Ubuntu / Node 24 跑 full，在 Ubuntu / Node 22.18.0 和 Windows / Node 24 跑 platform smoke。三个组合都执行完整 Vitest。Linux 负责宿主接入与 Node 下限，Windows 负责 OS 契约，不重复 Nuxt SSR 产品构建或 Electron 打包；默认不设 macOS 任务或重复的 Windows Node 22 任务。这不改变声明的支持范围，也不证明平台等价：涉及 macOS 时仍需单独验收。手动 `full: true` 只扩展这三个组合的场景，不扩展平台集合。
@@ -36,11 +38,11 @@ CI 和发布共用产品自己的 `checks.yml`，命令和文档参数统一声�
 
 发布选择 pnpm 打包。在同一 SHA 的完整产品检查成功后，发布器只执行 `pnpm build`，不重复 lint、类型和示例检查；随后使用提供的绝对路径 `TARBALL` 执行 `pnpm test:pack --profile package`，直接消费该文件、不重新打包，发布前再次检查源码和 tarball 字节。提供 `TARBALL` 时不构建、不重新打包；未提供时，本地 `test:pack` 显式构建一次、禁用 lifecycle 打包一次，不根据 dist 存在猜测构建是否有效。发布工具使用 Node 24，产品的 Node 22.18.0 兼容性检查保持独立。
 
-`docs-recover.yml` 只保留手动入口，将已确认的发布标签/SHA 传给共享恢复流程。发布和恢复使用相同的 `github-pages` 环境、并发组以及 `latest-stable` 策略。Publish 只在稳定 release 事件部署，手动发布不部署；恢复从已确认源码重建，不重复发布 npm。
+公告成功后，独立的 Pages 任务接收稳定版文档 SHA。只有部署和恢复任务获得 Pages 写权限；两者共用 `github-pages` 环境、并发组和 `latest-stable` 策略。手动入口 `docs-recover.yml` 从已确认的稳定 Release 标签和 SHA 重建文档，不重复发布 npm。
 
 npm Trusted Publisher 继续标识 `xova-dev/matrix`、入口 `publish.yml` 与环境 `npm-publish`。环境和 Pages 策略仍由管理员配置。消费方测试只覆盖产品矩阵和接线，共享仓库负责通用发布与恢复回归。
 
-全部共享工作流和 action 引用统一固定到远端 CI 已通过的同一个工具库完整 SHA。普通 `mise exec -- pnpm check` 不依赖本地工具库绑定；可选使用 `XOVA_ACTIONS_ROOT=../actions mise exec -- pnpm check`，绑定同一工具库修订，额外校验真实工作流/action 契约、配置解析器和 Publish 示例。绑定验证会在读取契约前拒绝不同 HEAD 或受跟踪文件、暂存区改动。准备预设继续独立固定。工具库 CI 不代表嵌套必需检查名称、Matrix 托管运行、OIDC 或真实部署已经验收。
+release-it 预设、共享工作流和 action 引用统一固定到远端 CI 已通过的同一个工具库完整 SHA。普通 `mise exec -- pnpm check` 不依赖本地工具库绑定；可选使用 `XOVA_ACTIONS_ROOT=../actions mise exec -- pnpm check`，额外校验真实工作流/action 契约、配置解析器和 Publish 示例。绑定验证会在读取契约前拒绝不同 HEAD 或受跟踪文件、暂存区改动。工具库 CI 不代表嵌套必需检查名称、Matrix 托管运行、OIDC 或真实部署已经验收。
 
 ## 文档站点
 
@@ -64,7 +66,7 @@ VitePress 默认主题在语言切换时保留 URL 锚点。切换会选择对�
 
 构建后的用户文档和示例导航链接到包版本对应的 tag，避免 README 和示例说明随未发布的 `main` 改动而漂移。源码 Markdown 可保留 `main` 链接供仓库内浏览，渲染器在构建时自动固定版本；本页的贡献者链接继续使用 `main`。检查与发布任务使用独立并发组，因此对同一 tag 手动运行检查不会取消正式部署。
 
-CI 的 docs 任务在每个 PR、main push 和手动 CI 运行中检查类型、构建并保存产物，不部署；它不依赖 code 任务，纯文档优化只影响代码路径。Publish 在 npm 发布前构建 release tag 对应的站点，发布成功后复用该产物部署。只有最新正式 GitHub Release 更新 Pages；发布失败、预发布版和手动发布都不更新站点。
+CI 的 docs 任务在每个 PR、main push 和手动 CI 运行中检查类型、构建并保存产物，不部署；它不依赖 code 任务，纯文档优化只影响代码路径。Publish 在 npm 发布前构建标签对应的站点，最新稳定 GitHub Release 创建成功后才部署本次运行的产物。预发布版和发布失败都不更新 Pages。
 
 如果 npm 已成功而文档部署失败，先用原生 npm 日志、registry 状态与 provenance 确认已发布版本及准确 SHA；报告或上传失败可能让 npm 任务自身在发布后失败。共享发布 JSON/摘要可辅助核对，但不是独立 registry 证明。再运行 **Recover documentation**（`docs-recover.yml`），填写确认后的 `release-tag`、`published-sha`，不重复发布 npm。两条路径读取相同 `.github/xova.json`，共用锁，并在进入 `github-pages` 后检查最新正式 Release；来源错误失败，过期版本跳过。产物仓库、SHA 和内容摘要覆盖隐藏站点文件。
 
