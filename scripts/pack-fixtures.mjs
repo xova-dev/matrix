@@ -6,11 +6,17 @@ import path from 'pathe'
 export function writeFixture(root, name, content) {
   const file = path.join(root, name)
   mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content))
+  writeFileSync(file, typeof content === 'string'
+    ? content
+    : JSON.stringify(content))
 }
 
 function fixtureFiles(root) {
-  return readdirSync(root, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? fixtureFiles(path.join(root, entry.name)) : [path.join(root, entry.name)])
+  return readdirSync(root, { withFileTypes: true }).flatMap(entry => entry.isDirectory()
+    ? fixtureFiles(path.join(root, entry.name))
+    : [
+        path.join(root, entry.name),
+      ])
 }
 
 export function fixtureFingerprint(root) {
@@ -19,11 +25,19 @@ export function fixtureFingerprint(root) {
     const name = path.relative(root, file)
     const entry = lstatSync(file)
     if (entry.isSymbolicLink()) {
-      hash.update(JSON.stringify([name, 'link', readlinkSync(file)]))
+      hash.update(JSON.stringify([
+        name,
+        'link',
+        readlinkSync(file),
+      ]))
     }
     else {
       assert.ok(entry.isFile(), `Unexpected artifact entry: ${name}`)
-      hash.update(JSON.stringify([name, 'file', createHash('sha256').update(readFileSync(file)).digest('hex')]))
+      hash.update(JSON.stringify([
+        name,
+        'file',
+        createHash('sha256').update(readFileSync(file)).digest('hex'),
+      ]))
     }
   }
   return hash.digest('hex')

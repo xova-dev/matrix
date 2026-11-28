@@ -21,7 +21,12 @@ async function workspace(): Promise<string> {
 }
 
 function input(raw: MatrixConfig, cwd: string, externalEnv: EnvMap = {}) {
-  return { ...normalizeMatrixConfig(raw), cwd, envName: 'development', externalEnv }
+  return {
+    ...normalizeMatrixConfig(raw),
+    cwd,
+    envName: 'development',
+    externalEnv,
+  }
 }
 
 describe('static doctor', () => {
@@ -36,8 +41,18 @@ describe('static doctor', () => {
     await writeFile(path.join(cwd, 'app/custom.config.ts'), 'throw new Error("must not load")')
     const before = await readdir(cwd, { recursive: true })
     const raw: MatrixConfig = {
-      projects: { app: { root: 'app', configFile, targets: { build: 'must-not-run' } } },
-      products: { app: { variants: { web: 'app' } } },
+      projects: {
+        app: {
+          root: 'app',
+          configFile,
+          targets: { build: 'must-not-run' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([
       expect.objectContaining({
@@ -56,11 +71,23 @@ describe('static doctor', () => {
     for (const extension of ['ts', 'mjs'])
       await writeFile(path.join(cwd, `${basename}.${extension}`), 'throw new Error("must not load")')
     const raw: MatrixConfig = {
-      projects: { app: { targets: { build: 'must-not-run' } } },
-      products: { app: { variants: { web: 'app' } } },
+      projects: {
+        app: {
+          targets: { build: 'must-not-run' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([
-      expect.objectContaining({ severity: 'error', path: 'projects.app.configFile', message: expect.stringContaining('Ambiguous') }),
+      expect.objectContaining({
+        severity: 'error',
+        path: 'projects.app.configFile',
+        message: expect.stringContaining('Ambiguous'),
+      }),
     ])
     raw.projects.app!.configFile = `${basename}.mjs`
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([])
@@ -69,8 +96,17 @@ describe('static doctor', () => {
   it('preserves host-free projects and Electron discovery priority without executing host configs', async () => {
     const cwd = await workspace()
     const raw: MatrixConfig = {
-      projects: { app: { prepare: 'must-not-run', targets: { build: 'must-not-run' } } },
-      products: { app: { variants: { web: 'app' } } },
+      projects: {
+        app: {
+          prepare: 'must-not-run',
+          targets: { build: 'must-not-run' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     }
     await writeFile(path.join(cwd, 'unrelated.config.ts'), 'throw new Error("must not load")')
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([])
@@ -91,20 +127,42 @@ describe('static doctor', () => {
     const before = await readdir(cwd, { recursive: true })
     const raw: MatrixConfig = {
       projects: {
-        missing: { root: 'missing', typegen: false, configFile: 'vite.config.ts', targets: {} },
+        missing: {
+          root: 'missing',
+          typegen: false,
+          configFile: 'vite.config.ts',
+          targets: {},
+        },
         file: { root: 'not-a-directory', configFile: 'vite.config.ts', targets: {} },
-        app: { root: 'project', prepare: 'must-not-run', targets: {
-          root: { command: 'must-not-run', outputDir: '.', artifacts: {} },
-          parent: { command: 'must-not-run', outputDir: '..', artifacts: {} },
-          filesystem: { command: 'must-not-run', outputDir: path.parse(cwd).root, artifacts: {} },
-        } },
+        app: {
+          root: 'project',
+          prepare: 'must-not-run',
+          targets: {
+            root: { command: 'must-not-run', outputDir: '.', artifacts: {} },
+            parent: { command: 'must-not-run', outputDir: '..', artifacts: {} },
+            filesystem: { command: 'must-not-run', outputDir: path.parse(cwd).root, artifacts: {} },
+          },
+        },
       },
-      products: { app: { version: '1.2.3', variants: { desktop: 'app' } } },
+      products: {
+        app: {
+          version: '1.2.3',
+          variants: { desktop: 'app' },
+        },
+      },
     }
     const diagnostics = await diagnoseWorkspace(input(raw, cwd))
     expect(diagnostics).toEqual([
-      expect.objectContaining({ subject: 'missing', path: 'projects.missing.root', message: expect.stringContaining('missing') }),
-      expect.objectContaining({ subject: 'file', path: 'projects.file.root', message: expect.stringContaining('not a directory') }),
+      expect.objectContaining({
+        subject: 'missing',
+        path: 'projects.missing.root',
+        message: expect.stringContaining('missing'),
+      }),
+      expect.objectContaining({
+        subject: 'file',
+        path: 'projects.file.root',
+        message: expect.stringContaining('not a directory'),
+      }),
       ...['root', 'parent', 'filesystem'].map(target => expect.objectContaining({
         severity: 'error',
         subject: `app:desktop:${target}`,
@@ -122,8 +180,18 @@ describe('static doctor', () => {
     // A directory cannot be read as a package manifest on supported platforms.
     await mkdir(path.join(cwd, 'package.json'))
     const raw: MatrixConfig = {
-      projects: { app: { targets: { build: { command: 'must-not-run', artifacts: {} } } } },
-      products: { app: { variants: { first: 'app', second: 'app' } } },
+      projects: {
+        app: {
+          targets: {
+            build: { command: 'must-not-run', artifacts: {} },
+          },
+        },
+      },
+      products: {
+        app: {
+          variants: { first: 'app', second: 'app' },
+        },
+      },
     }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual(['first', 'second'].map(variant => expect.objectContaining({
       severity: 'error',
@@ -143,36 +211,106 @@ describe('static doctor', () => {
   it('reports dependency warnings using effective conditions and overridden readiness probes', async () => {
     const cwd = await workspace()
     const raw: MatrixConfig = {
-      projects: { app: { targets: { dev: 'must-not-run' } } },
-      products: { app: { variants: {
-        service: 'app',
-        probed: { project: 'app', targets: { dev: { readyWhen: { type: 'port', port: 49152 } } } },
-        consumer: { project: 'app', targets: { dev: { dependsOn: [
-          { variant: 'service', condition: 'completed' },
-          'service',
-          'probed',
-        ] } } },
-      } } },
+      projects: {
+        app: {
+          targets: { dev: 'must-not-run' },
+        },
+      },
+      products: {
+        app: {
+          variants: {
+            service: 'app',
+            probed: {
+              project: 'app',
+              targets: {
+                dev: {
+                  readyWhen: { type: 'port', port: 49152 },
+                },
+              },
+            },
+            consumer: {
+              project: 'app',
+              targets: {
+                dev: {
+                  dependsOn: [
+                    { variant: 'service', condition: 'completed' },
+                    'service',
+                    'probed',
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
     }
     const diagnostics = await diagnoseWorkspace(input(raw, cwd))
     expect(diagnostics).toEqual([
-      expect.objectContaining({ severity: 'warning', subject: 'app:consumer:dev', path: 'products.app.variants.consumer.targets.dev.dependsOn[0]', message: expect.stringContaining('continuous task app:service:dev') }),
-      expect.objectContaining({ severity: 'warning', subject: 'app:consumer:dev', path: 'products.app.variants.consumer.targets.dev.dependsOn[1]', message: expect.stringContaining('no readiness probe') }),
+      expect.objectContaining({
+        severity: 'warning',
+        subject: 'app:consumer:dev',
+        path: 'products.app.variants.consumer.targets.dev.dependsOn[0]',
+        message: expect.stringContaining('continuous task app:service:dev'),
+      }),
+      expect.objectContaining({
+        severity: 'warning',
+        subject: 'app:consumer:dev',
+        path: 'products.app.variants.consumer.targets.dev.dependsOn[1]',
+        message: expect.stringContaining('no readiness probe'),
+      }),
     ])
   })
 
   it('preserves graph validation and aggregates independent failures without exposing env values', async () => {
     const cwd = await workspace()
     const raw: MatrixConfig = {
-      envSchema: { PRIVATE_COUNT: { type: 'number' } },
-      projects: { app: { targets: { build: 'must-not-run' } } },
-      products: { app: { variants: {
-        consumer: { project: 'app', targets: { build: { dependsOn: ['cycle'] } } },
-        cycle: { project: 'app', targets: { build: { dependsOn: ['other'] } } },
-        other: { project: 'app', targets: { build: { dependsOn: ['cycle'] } } },
-        missing: { project: 'app', targets: { build: { dependsOn: ['absent'] } } },
-        env: 'app',
-      } } },
+      envSchema: {
+        PRIVATE_COUNT: { type: 'number' },
+      },
+      projects: {
+        app: {
+          targets: { build: 'must-not-run' },
+        },
+      },
+      products: {
+        app: {
+          variants: {
+            consumer: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['cycle'],
+                },
+              },
+            },
+            cycle: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['other'],
+                },
+              },
+            },
+            other: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['cycle'],
+                },
+              },
+            },
+            missing: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['absent'],
+                },
+              },
+            },
+            env: 'app',
+          },
+        },
+      },
     }
     const diagnostics = await diagnoseWorkspace(input(raw, cwd, { PRIVATE_COUNT: 'private-invalid-marker' }))
     expect(diagnostics).toHaveLength(3)
@@ -194,12 +332,39 @@ describe('static doctor', () => {
   it('attributes inherited dependency failures to their source and lists blocked consumers once', async () => {
     const cwd = await workspace()
     const raw: MatrixConfig = {
-      projects: { app: { targets: { build: { command: 'must-not-run', dependsOn: ['absent'] } } } },
-      products: { app: { variants: {
-        consumer: { project: 'app', targets: { build: { dependsOn: ['service'] } } },
-        service: 'app',
-        other: { project: 'app', targets: { build: { dependsOn: ['service'] } } },
-      } } },
+      projects: {
+        app: {
+          targets: {
+            build: {
+              command: 'must-not-run',
+              dependsOn: ['absent'],
+            },
+          },
+        },
+      },
+      products: {
+        app: {
+          variants: {
+            consumer: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['service'],
+                },
+              },
+            },
+            service: 'app',
+            other: {
+              project: 'app',
+              targets: {
+                build: {
+                  dependsOn: ['service'],
+                },
+              },
+            },
+          },
+        },
+      },
     }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([
       expect.objectContaining({
@@ -212,7 +377,14 @@ describe('static doctor', () => {
       }),
     ])
     // An explicit variant override must be attributed to the variant instead.
-    raw.products.app!.variants.service = { project: 'app', targets: { build: { dependsOn: ['other-absent'] } } }
+    raw.products.app!.variants.service = {
+      project: 'app',
+      targets: {
+        build: {
+          dependsOn: ['other-absent'],
+        },
+      },
+    }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([
       expect.objectContaining({
         subject: 'app:service:build',
@@ -227,16 +399,41 @@ describe('static doctor', () => {
     const cwd = await workspace()
     await writeFile(path.join(cwd, 'keep'), 'keep')
     const raw: MatrixConfig = {
-      projects: { app: { targets: { build: { command: 'must-not-run', artifacts: {} } } } },
-      products: { app: { version: '1.2.3', variants: { desktop: { project: 'app', targets: { build: { outputDir: '.' } } } } } },
+      projects: {
+        app: {
+          targets: {
+            build: { command: 'must-not-run', artifacts: {} },
+          },
+        },
+      },
+      products: {
+        app: {
+          version: '1.2.3',
+          variants: {
+            desktop: {
+              project: 'app',
+              targets: {
+                build: { outputDir: '.' },
+              },
+            },
+          },
+        },
+      },
     }
     const loaded = input(raw, cwd)
     expect(await diagnoseWorkspace(loaded)).toEqual([
       expect.objectContaining({ severity: 'error', path: 'products.app.variants.desktop.targets.build.outputDir' }),
     ])
-    await expect(runExecutionPlan(createExecutionPlan({ ...loaded, productNames: ['app'], target: 'build' }))).rejects.toThrow('Refusing to clean an unsafe output directory')
+    await expect(runExecutionPlan(createExecutionPlan({
+      ...loaded,
+      productNames: ['app'],
+      target: 'build',
+    }))).rejects.toThrow('Refusing to clean an unsafe output directory')
     expect(await readFile(path.join(cwd, 'keep'), 'utf8')).toBe('keep')
-    raw.projects.app!.targets.build = { command: 'must-not-run', artifacts: { clean: false } }
+    raw.projects.app!.targets.build = {
+      command: 'must-not-run',
+      artifacts: { clean: false },
+    }
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([])
   })
 })

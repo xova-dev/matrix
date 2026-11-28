@@ -63,7 +63,10 @@ async function workspace(config: string, project: { root?: string, configFile?: 
     '    APP_OPTIONAL: { type: "string", optional: true },',
     '    PRIVATE_REQUIRED: { type: "string" },',
     '  },',
-    `  projects: { web: ${JSON.stringify({ ...project, targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' } })} },`,
+    `  projects: { web: ${JSON.stringify({
+      ...project,
+      targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' },
+    })} },`,
     '  products: {',
     '    alpha: { env: { APP_ALPHA: "alpha-private-value" }, variants: { web: "web" } },',
     '    beta: { env: { APP_BETA: "beta-private-value" }, variants: { web: "web" } },',
@@ -137,7 +140,10 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     ['readdir', 'SIGINT', 130],
     ['writeFile', 'SIGTERM', 143],
   ] as const)('cancels during generic %s without overwriting declarations or starting later projects', async (boundary, signal, exitCode) => {
-    const listeners = { SIGINT: process.listenerCount('SIGINT'), SIGTERM: process.listenerCount('SIGTERM') }
+    const listeners = {
+      SIGINT: process.listenerCount('SIGINT'),
+      SIGTERM: process.listenerCount('SIGTERM'),
+    }
     const cwd = await genericWorkspace()
     const root = path.join(cwd, 'apps/web')
     const output = path.join(root, '.matrix/types/matrix-runtime.d.ts')
@@ -148,7 +154,9 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     vi.spyOn(fs, boundary).mockImplementation(async (...args: unknown[]) => {
       const result = await Reflect.apply(original, fs, args)
       const location = path.normalize(String(args[0]))
-      const matches = boundary === 'readdir' ? location === root : location.startsWith(`${output}.`)
+      const matches = boundary === 'readdir'
+        ? location === root
+        : location.startsWith(`${output}.`)
       if (!interrupted && matches) {
         interrupted = true
         process.emit(signal)
@@ -219,10 +227,20 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
         VITE_OPTIONAL: { type: 'string', optional: true },
         PRIVATE_REQUIRED: { type: 'string' },
       },
-      projects: { web: { targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' } } },
+      projects: {
+        web: {
+          targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' },
+        },
+      },
       products: {
-        alpha: { env: { VITE_ALPHA: 'alpha-private-value' }, variants: { web: 'web' } },
-        beta: { env: { VITE_BETA: 'beta-private-value' }, variants: { web: 'web' } },
+        alpha: {
+          env: { VITE_ALPHA: 'alpha-private-value' },
+          variants: { web: 'web' },
+        },
+        beta: {
+          env: { VITE_BETA: 'beta-private-value' },
+          variants: { web: 'web' },
+        },
       },
     })}`)
     const configFile = path.join(cwd, 'vite.config.mjs')
@@ -230,7 +248,12 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     await runCli(['prepare'])
     const output = path.join(cwd, '.matrix/types/matrix-runtime.d.ts')
     const generic = await readFile(output, 'utf8')
-    for (const field of ['alpha?: string', 'beta?: string', 'enabled: boolean', 'optional?: string'])
+    for (const field of [
+      'alpha?: string',
+      'beta?: string',
+      'enabled: boolean',
+      'optional?: string',
+    ])
       expect(generic).toContain(`readonly ${field}`)
     expect(generic).toContain('readonly VITE_ENABLED: string')
     expect(generic).not.toMatch(/private-value|PRIVATE_REQUIRED/)
@@ -241,7 +264,12 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
   })
 
   it.each([
-    [{ MATRIX_PRODUCT_VERSION: '4.0.0' }, '3.0.0', '2.0.0', '4.0.0'],
+    [
+      { MATRIX_PRODUCT_VERSION: '4.0.0' },
+      '3.0.0',
+      '2.0.0',
+      '4.0.0',
+    ],
     [{}, undefined, undefined, '1.0.0'],
   ])('prepares with execution-plan identity and version precedence (%j, %s, %s)', async (env, variantVersion, productVersion, version) => {
     const cwd = await workspace([
@@ -257,8 +285,14 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     ].join('\n'))
     const config = {
       env: { ...env, MATRIX_PRODUCT_NAME: 'Override' },
-      suffixes: { staging: { name: ' Global', slug: '-global', appId: '.global' } },
-      projects: { web: { targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' } } },
+      suffixes: {
+        staging: { name: ' Global', slug: '-global', appId: '.global' },
+      },
+      projects: {
+        web: {
+          targets: { dev: 'node should-not-run.mjs', build: 'node should-not-run.mjs' },
+        },
+      },
       products: {
         app: {
           id: 'example',
@@ -266,15 +300,31 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
           slug: 'product',
           appId: 'dev.product',
           version: productVersion,
-          suffixes: { staging: { slug: '-product' } },
-          variants: { web: { project: 'web', name: 'Variant', appId: 'dev.variant', version: variantVersion, suffixes: { staging: { appId: '.variant' } } } },
+          suffixes: {
+            staging: { slug: '-product' },
+          },
+          variants: {
+            web: {
+              project: 'web',
+              name: 'Variant',
+              appId: 'dev.variant',
+              version: variantVersion,
+              suffixes: {
+                staging: { appId: '.variant' },
+              },
+            },
+          },
         },
       },
     }
     await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ type: 'module', version: '1.0.0' }))
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(config)}`)
     const loaded = await loadMatrixConfig({ envName: 'staging' })
-    const task = createExecutionPlan({ ...loaded, productNames: ['app'], target: 'dev' }).tasks[0]!
+    const task = createExecutionPlan({
+      ...loaded,
+      productNames: ['app'],
+      target: 'dev',
+    }).tasks[0]!
     expect(task.env).toMatchObject({
       MATRIX_PRODUCT_ID: 'example',
       MATRIX_PRODUCT_NAME: 'Override Global',
@@ -315,7 +365,14 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
 
     const declaration = await readFile(path.join(cwd, 'app/.matrix/types/custom.d.ts'), 'utf8')
     expect(declaration).toContain('declare module \'virtual:matrix/runtime/web\'')
-    for (const field of ['alpha?: string', 'beta?: string', 'local: string', 'enabled: boolean', 'required: number', 'optional?: string'])
+    for (const field of [
+      'alpha?: string',
+      'beta?: string',
+      'local: string',
+      'enabled: boolean',
+      'required: number',
+      'optional?: string',
+    ])
       expect(declaration).toContain(`readonly ${field}`)
     expect(declaration).not.toMatch(/private-value|hidden-value|OTHER_HIDDEN|PRIVATE_REQUIRED|MATRIX_PREPARE_LEAK/)
     expect(process.env.MATRIX_PREPARE_LEAK).toBeUndefined()
@@ -324,11 +381,36 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
   })
 
   it.each([
-    ['duplicate scope', 'export default { plugins: [matrix({ scope: "shared" }), matrix({ scope: "shared" })] };', 'Duplicate Matrix scope', ['types/matrix-runtime-shared.d.ts']],
-    ['shared output', 'export default { plugins: [matrix({ scope: "main", types: { output: ".matrix/same.d.ts" } }), matrix({ scope: "preload", types: { output: ".matrix/same.d.ts" } })] };', 'Conflicting Matrix type contracts', ['same.d.ts']],
-    ['product-dependent prefixes', 'export default { envPrefix: process.env.MATRIX_PRODUCT_KEY === "alpha" ? "APP_" : "OTHER_", plugins: [matrix()] };', 'Conflicting Matrix type contracts', ['types/matrix-runtime.d.ts']],
-    ['product-dependent scopes', 'export default { plugins: [matrix({ scope: process.env.MATRIX_PRODUCT_KEY })] };', 'Matrix scopes change', ['types/matrix-runtime-alpha.d.ts', 'types/matrix-runtime-beta.d.ts']],
-    ['late config failure', 'export default () => { if (process.env.MATRIX_PRODUCT_KEY === "beta") throw new Error("beta config failed"); return { plugins: [matrix()] }; };', 'beta config failed', ['types/matrix-runtime.d.ts']],
+    [
+      'duplicate scope',
+      'export default { plugins: [matrix({ scope: "shared" }), matrix({ scope: "shared" })] };',
+      'Duplicate Matrix scope',
+      ['types/matrix-runtime-shared.d.ts'],
+    ],
+    [
+      'shared output',
+      'export default { plugins: [matrix({ scope: "main", types: { output: ".matrix/same.d.ts" } }), matrix({ scope: "preload", types: { output: ".matrix/same.d.ts" } })] };',
+      'Conflicting Matrix type contracts',
+      ['same.d.ts'],
+    ],
+    [
+      'product-dependent prefixes',
+      'export default { envPrefix: process.env.MATRIX_PRODUCT_KEY === "alpha" ? "APP_" : "OTHER_", plugins: [matrix()] };',
+      'Conflicting Matrix type contracts',
+      ['types/matrix-runtime.d.ts'],
+    ],
+    [
+      'product-dependent scopes',
+      'export default { plugins: [matrix({ scope: process.env.MATRIX_PRODUCT_KEY })] };',
+      'Matrix scopes change',
+      ['types/matrix-runtime-alpha.d.ts', 'types/matrix-runtime-beta.d.ts'],
+    ],
+    [
+      'late config failure',
+      'export default () => { if (process.env.MATRIX_PRODUCT_KEY === "beta") throw new Error("beta config failed"); return { plugins: [matrix()] }; };',
+      'beta config failed',
+      ['types/matrix-runtime.d.ts'],
+    ],
   ] as const)('rejects %s before changing existing declarations', async (_name, config, message, outputs) => {
     const cwd = await workspace(config)
     const existing = path.join(cwd, '.matrix', outputs[0])
@@ -398,13 +480,22 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     expect(await findTypeHost(nested)).toBeUndefined()
     // A directory named like a config is not a config file.
     await mkdir(path.join(cwd, 'electron.vite.config.ts'))
-    expect(await findTypeHost(cwd)).toEqual({ name: 'vite', configFile: path.join(cwd, 'vite.config.mjs') })
+    expect(await findTypeHost(cwd)).toEqual({
+      name: 'vite',
+      configFile: path.join(cwd, 'vite.config.mjs'),
+    })
     await writeFile(path.join(cwd, 'vite.config.ts'), 'throw new Error("Must not load an ambiguous config");')
     await expect(findTypeHost(cwd)).rejects.toThrow('Ambiguous vite configuration')
     await writeFile(path.join(cwd, 'electron.vite.config.mjs'), 'export default {};')
-    expect(await findTypeHost(cwd)).toEqual({ name: 'electron-vite', configFile: path.join(cwd, 'electron.vite.config.mjs') })
+    expect(await findTypeHost(cwd)).toEqual({
+      name: 'electron-vite',
+      configFile: path.join(cwd, 'electron.vite.config.mjs'),
+    })
     await writeFile(path.join(cwd, 'nuxt.config.ts'), 'export default {};')
-    expect(await findTypeHost(cwd)).toEqual({ name: 'nuxt', configFile: path.join(cwd, 'nuxt.config.ts') })
+    expect(await findTypeHost(cwd)).toEqual({
+      name: 'nuxt',
+      configFile: path.join(cwd, 'nuxt.config.ts'),
+    })
   })
 
   it('uses project.configFile relative to project root instead of automatic candidates', async () => {
@@ -450,7 +541,9 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     await writeFile(configFile, 'export default {}')
     expect(await findTypeHost(cwd)).toBeUndefined()
     expect(await findTypeHost(cwd, basename)).toEqual({ name, configFile, explicit: true })
-    await expect(findTypeHost(cwd, basename, undefined, name === 'vite' ? 'nuxt' : 'vite')).rejects.toThrow(`does not match ${name}`)
+    await expect(findTypeHost(cwd, basename, undefined, name === 'vite'
+      ? 'nuxt'
+      : 'vite')).rejects.toThrow(`does not match ${name}`)
     for (const extension of ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts']) {
       const filename = `${basename}.${extension}`
       const selected = path.join(cwd, filename)
@@ -465,7 +558,13 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     expect(await findTypeHost(cwd, basename)).toEqual({ name, configFile, explicit: true })
   })
 
-  it.each(['custom.mjs', 'vite.config.txt', 'my-vite.config.ts', 'nuxt.config.js.backup', 'electron.config'])('requires an explicit host for unrecognized filename %s', async (filename) => {
+  it.each([
+    'custom.mjs',
+    'vite.config.txt',
+    'my-vite.config.ts',
+    'nuxt.config.js.backup',
+    'electron.config',
+  ])('requires an explicit host for unrecognized filename %s', async (filename) => {
     const cwd = await temporaryWorkspace()
     const configFile = path.join(cwd, filename)
     await writeFile(configFile, 'export default {}')

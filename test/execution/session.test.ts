@@ -12,7 +12,9 @@ describe('session process ownership', () => {
     const draining = new Promise<void>((resolve) => {
       release = resolve
     })
-    const running = await session.start('first', 'command', [{ path: root, access: 'write' }], () => ({
+    const running = await session.start('first', 'command', [
+      { path: root, access: 'write' },
+    ], () => ({
       result: Promise.resolve({ exitCode: 0 }),
       dispose: () => {
         disposals++
@@ -21,7 +23,9 @@ describe('session process ownership', () => {
     }))
     await withCleanup(async () => {
       let spawned = false
-      await expect(session.start('second', 'host', [{ path: root, access: 'write' }], () => {
+      await expect(session.start('second', 'host', [
+        { path: root, access: 'write' },
+      ], () => {
         spawned = true
         throw new Error('must not spawn')
       })).rejects.toThrow('overlapping')
@@ -44,12 +48,16 @@ describe('session process ownership', () => {
   it('keeps resources unavailable when the backend cannot certify disposal', async () => {
     const root = await temporaryDirectory('matrix-session-')
     const session = new ExecutionSession()
-    const running = await session.start('first', 'command', [{ path: root, access: 'write' }], () => ({
+    const running = await session.start('first', 'command', [
+      { path: root, access: 'write' },
+    ], () => ({
       result: Promise.resolve({ exitCode: 0 }),
       dispose: async () => { throw new Error('uncertain descendants') },
     }))
     await expect(running.completion).rejects.toThrow('uncertain descendants')
-    await expect(session.use('publish', [{ path: root, access: 'write' }], async () => {})).rejects.toThrow('overlapping')
+    await expect(session.use('publish', [
+      { path: root, access: 'write' },
+    ], async () => {})).rejects.toThrow('overlapping')
     await expect(session.stop()).rejects.toThrow('uncertain descendants')
   })
 
@@ -57,12 +65,16 @@ describe('session process ownership', () => {
     const root = await temporaryDirectory('matrix-session-')
     const session = new ExecutionSession()
     const events: string[] = []
-    const running = await session.start('host', 'host', [{ path: root, access: 'write' }], () => ({
+    const running = await session.start('host', 'host', [
+      { path: root, access: 'write' },
+    ], () => ({
       result: Promise.resolve({ exitCode: 0 }),
       dispose: async () => { events.push('dispose') },
     }), undefined, async () => { events.push('framework-close') })
     await running.completion
-    await session.use('next-product', [{ path: root, access: 'write' }], async () => {
+    await session.use('next-product', [
+      { path: root, access: 'write' },
+    ], async () => {
       events.push('next')
     })
     expect(events).toEqual(['framework-close', 'dispose', 'next'])
@@ -77,7 +89,9 @@ describe('session process ownership', () => {
     const backend = new Error('container release failed')
     const calls: string[] = []
     await expect(session.within(undefined, async () => {
-      const running = await session.start('host', 'host', [{ path: root, access: 'write' }], () => ({
+      const running = await session.start('host', 'host', [
+        { path: root, access: 'write' },
+      ], () => ({
         result: Promise.reject(operation),
         dispose: async () => {
           calls.push('backend')
@@ -88,7 +102,9 @@ describe('session process ownership', () => {
         throw framework
       })
       await running.completion
-    }, new AbortController().signal, () => {})).rejects.toMatchObject({ errors: [operation, framework, backend] })
+    }, new AbortController().signal, () => {})).rejects.toMatchObject({
+      errors: [operation, framework, backend],
+    })
     expect(calls).toEqual(['framework', 'backend'])
     expect(session.stopping).toBe(true)
   })
@@ -136,12 +152,16 @@ describe('session process ownership', () => {
     const original = new Error('command rejected')
     const signal = new AbortController().signal
     const execute = () => session.within(root, async () => {
-      const running = await session.start('command', 'command', [{ path: root, access: 'write' }], () => ({
+      const running = await session.start('command', 'command', [
+        { path: root, access: 'write' },
+      ], () => ({
         result: Promise.reject(original),
         dispose: async () => {},
       }))
       await expect(running.completion).rejects.toBe(original)
-      await session.use('next context', [{ path: root, access: 'write' }], async () => {})
+      await session.use('next context', [
+        { path: root, access: 'write' },
+      ], async () => {})
       throw original
     }, signal, () => { throw new Error('unexpected cleanup failure') })
     await expect(execute()).rejects.toBe(original)

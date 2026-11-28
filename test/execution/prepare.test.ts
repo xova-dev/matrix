@@ -71,8 +71,17 @@ async function events(): Promise<Array<Record<string, unknown>>> {
 
 function preparedProject(prepare: string | string[]): MatrixConfig {
   return {
-    projects: { shared: { prepare, targets: { test: 'node record.mjs target' } } },
-    products: { app: { variants: { first: 'shared' } } },
+    projects: {
+      shared: {
+        prepare,
+        targets: { test: 'node record.mjs target' },
+      },
+    },
+    products: {
+      app: {
+        variants: { first: 'shared' },
+      },
+    },
   }
 }
 
@@ -84,10 +93,27 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
     ].join('\n'))
     const plan = await execution({
       projects: {
-        service: { targets: { test: { command: 'node service.mjs', continuous: true } } },
-        dependent: { targets: { test: { command: 'node record.mjs dependent', dependsOn: [{ variant: 'service', condition: 'ready' }] } } },
+        service: {
+          targets: {
+            test: { command: 'node service.mjs', continuous: true },
+          },
+        },
+        dependent: {
+          targets: {
+            test: {
+              command: 'node record.mjs dependent',
+              dependsOn: [
+                { variant: 'service', condition: 'ready' },
+              ],
+            },
+          },
+        },
       },
-      products: { app: { variants: { dependent: 'dependent', service: 'service' } } },
+      products: {
+        app: {
+          variants: { dependent: 'dependent', service: 'service' },
+        },
+      },
     }, ['app'])
     let observedSignal: AbortSignal | undefined
     let release!: () => void
@@ -140,20 +166,49 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
           prepare: ['node record.mjs prepare:first', 'node record.mjs prepare:last'],
           targets: { test: 'node record.mjs target' },
         },
-        dependency: { prepare: 'node record.mjs dependency-prepare', targets: { test: 'node record.mjs dependency' } },
-        unused: { prepare: 'node record.mjs unused', targets: { test: 'node record.mjs unused-target' } },
+        dependency: {
+          prepare: 'node record.mjs dependency-prepare',
+          targets: { test: 'node record.mjs dependency' },
+        },
+        unused: {
+          prepare: 'node record.mjs unused',
+          targets: { test: 'node record.mjs unused-target' },
+        },
       },
       products: {
         app: {
           env: { PREP_LAYER: 'product' },
           variants: {
-            skipped: { project: 'shared', targets: { test: { command: 'node record.mjs skipped', prepare: false } } },
-            first: { project: 'shared', targets: { test: { command: 'node record.mjs first', dependsOn: ['dependency'] } } },
-            second: { project: 'shared', targets: { test: 'node record.mjs second' } },
+            skipped: {
+              project: 'shared',
+              targets: {
+                test: { command: 'node record.mjs skipped', prepare: false },
+              },
+            },
+            first: {
+              project: 'shared',
+              targets: {
+                test: {
+                  command: 'node record.mjs first',
+                  dependsOn: ['dependency'],
+                },
+              },
+            },
+            second: {
+              project: 'shared',
+              targets: { test: 'node record.mjs second' },
+            },
             dependency: 'dependency',
           },
         },
-        other: { variants: { shared: { project: 'shared', targets: { test: 'node record.mjs other' } } } },
+        other: {
+          variants: {
+            shared: {
+              project: 'shared',
+              targets: { test: 'node record.mjs other' },
+            },
+          },
+        },
       },
     }, ['app', 'other'])
     expect(plan.preparations?.map(step => [step.project, step.beforeTask])).toEqual([
@@ -164,12 +219,37 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
     ])
     await runExecutionPlan(plan)
     const recorded = await events()
-    const expected = ['skipped', 'dependency-prepare', 'dependency', 'prepare:first', 'prepare:last', 'first', 'prepare:first', 'prepare:last', 'second', 'prepare:first', 'prepare:last', 'other']
+    const expected = [
+      'skipped',
+      'dependency-prepare',
+      'dependency',
+      'prepare:first',
+      'prepare:last',
+      'first',
+      'prepare:first',
+      'prepare:last',
+      'second',
+      'prepare:first',
+      'prepare:last',
+      'other',
+    ]
     expect(recorded.map(event => event.event)).toEqual(expected)
-    expect({ ...recorded[3], cwd: await realpath(recorded[3]!.cwd as string) }).toEqual({ event: 'prepare:first', cwd: await realpath(cwd), layer: 'product', product: 'app', variant: 'first', project: 'shared', environment: 'qa', dotenv: 'dotenv-value' })
+    expect({ ...recorded[3], cwd: await realpath(recorded[3]!.cwd as string) }).toEqual({
+      event: 'prepare:first',
+      cwd: await realpath(cwd),
+      layer: 'product',
+      product: 'app',
+      variant: 'first',
+      project: 'shared',
+      environment: 'qa',
+      dotenv: 'dotenv-value',
+    })
     expect(recorded[5]).toMatchObject({ layer: 'product', product: 'app', variant: 'first' })
     await runExecutionPlan(plan)
-    expect((await events()).map(event => event.event)).toEqual([...expected, ...expected])
+    expect((await events()).map(event => event.event)).toEqual([
+      ...expected,
+      ...expected,
+    ])
   })
 
   it('does not prepare a project when every selected target opts out', async () => {
@@ -204,10 +284,19 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
       projects: {
         shared: {
           prepare: 'node prepare.mjs',
-          targets: { test: { command: ['node generate.mjs', 'node build.mjs'], artifacts: { mode: 'move' } } },
+          targets: {
+            test: {
+              command: ['node generate.mjs', 'node build.mjs'],
+              artifacts: { mode: 'move' },
+            },
+          },
         },
       },
-      products: { app: { variants: { first: 'shared', second: 'shared' } } },
+      products: {
+        app: {
+          variants: { first: 'shared', second: 'shared' },
+        },
+      },
     })
     await runExecutionPlan(plan)
     expect(await readFile(path.join(cwd, 'prepare-count'), 'utf8')).toBe('once;once;')
@@ -243,20 +332,39 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
     expect(process.exitCode).toBe(143)
     await expectProcessStopped(pid)
     // Windows termination does not deliver POSIX cleanup callbacks.
-    expect((await events()).map(event => event.event)).toEqual(process.platform === 'win32' ? ['first'] : ['first', 'cleanup'])
+    expect((await events()).map(event => event.event)).toEqual(process.platform === 'win32'
+      ? ['first']
+      : ['first', 'cleanup'])
     await expect(readFile(path.join(cwd, '.matrix/types/matrix-runtime.d.ts'))).rejects.toMatchObject({ code: 'ENOENT' })
     const summaries = messages.filter(message => message.startsWith('Execution '))
     expect(summaries).toHaveLength(1)
     expect(summaries[0]).toContain('Execution cancelled (SIGTERM)')
-    expect(summaries[0]).toContain(`prepare:app:first:${command === 'prepare' ? 'dev' : 'test'}: cancelled`)
+    expect(summaries[0]).toContain(`prepare:app:first:${command === 'prepare'
+      ? 'dev'
+      : 'test'}: cancelled`)
     expect(summaries[0]).not.toContain('Failure:')
   })
 
   it('rejects empty commands and full target objects as project preparation', () => {
-    for (const prepare of ['', ' ', [], ['node setup.mjs', ' '], { command: 'node setup.mjs', continuous: true }]) {
+    for (const prepare of [
+      '',
+      ' ',
+      [],
+      ['node setup.mjs', ' '],
+      { command: 'node setup.mjs', continuous: true },
+    ]) {
       expect(() => assertMatrixConfig({
-        projects: { app: { prepare, targets: { test: 'node test.mjs' } } },
-        products: { app: { variants: { app: 'app' } } },
+        projects: {
+          app: {
+            prepare,
+            targets: { test: 'node test.mjs' },
+          },
+        },
+        products: {
+          app: {
+            variants: { app: 'app' },
+          },
+        },
       })).toThrow()
     }
   })

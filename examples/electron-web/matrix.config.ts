@@ -17,7 +17,10 @@ export default defineMatrixConfig({
     'web-alpha': {
       root: './apps/web-alpha',
       targets: {
-        dev: { command: 'node ../../scripts/web.mjs dev', readyWhen: { type: 'port', port: ports.alpha } },
+        dev: {
+          command: 'node ../../scripts/web.mjs dev',
+          readyWhen: { type: 'port', port: ports.alpha },
+        },
         // Keep the Web output available for the dependent Desktop build.
         build: 'node ../../scripts/web.mjs build',
       },
@@ -25,7 +28,10 @@ export default defineMatrixConfig({
     'web-beta': {
       root: './apps/web-beta',
       targets: {
-        dev: { command: 'node ../../scripts/web.mjs dev', readyWhen: { type: 'port', port: ports.beta } },
+        dev: {
+          command: 'node ../../scripts/web.mjs dev',
+          readyWhen: { type: 'port', port: ports.beta },
+        },
         build: 'node ../../scripts/web.mjs build',
       },
     },
@@ -34,7 +40,11 @@ export default defineMatrixConfig({
       prepare: 'node prepare.mjs',
       targets: {
         dev: 'node dev.mjs',
-        build: { command: 'node build.mjs', outputDir: 'release', artifacts: { mode: 'move' } },
+        build: {
+          command: 'node build.mjs',
+          outputDir: 'release',
+          artifacts: { mode: 'move' },
+        },
       },
     },
   },
@@ -65,8 +75,12 @@ export default defineMatrixConfig({
         desktop: {
           project: 'desktop',
           targets: {
-            dev: { dependsOn: ['web'] },
-            build: { dependsOn: ['web'] },
+            dev: {
+              dependsOn: ['web'],
+            },
+            build: {
+              dependsOn: ['web'],
+            },
           },
         },
       },
@@ -97,8 +111,12 @@ export default defineMatrixConfig({
         desktop: {
           project: 'desktop',
           targets: {
-            dev: { dependsOn: ['web'] },
-            build: { dependsOn: ['web'] },
+            dev: {
+              dependsOn: ['web'],
+            },
+            build: {
+              dependsOn: ['web'],
+            },
           },
         },
       },

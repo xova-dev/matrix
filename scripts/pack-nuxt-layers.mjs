@@ -10,8 +10,18 @@ async function verifyNuxtExtensionlessSelection(cwd, run) {
   const root = path.join(cwd, 'extensionless-selection')
   write(root, 'package.json', { private: true, type: 'module' })
   write(root, 'matrix.config.mjs', `export default ${JSON.stringify({
-    projects: { web: { configFile: 'nuxt.config', targets: { build: 'node control.mjs --ready' } } },
-    products: { app: { env: { VITE_SELECTED: 'extensionless-selected' }, variants: { web: 'web' } } },
+    projects: {
+      web: {
+        configFile: 'nuxt.config',
+        targets: { build: 'node control.mjs --ready' },
+      },
+    },
+    products: {
+      app: {
+        env: { VITE_SELECTED: 'extensionless-selected' },
+        variants: { web: 'web' },
+      },
+    },
   })}`)
   write(root, 'nuxt.config', `export default defineNuxtConfig({
     ssr: false, devtools: { enabled: false },
@@ -67,7 +77,9 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
       return
     }
     response.writeHead(200, { 'content-type': 'application/gzip', 'content-length': tarball.length })
-    response.end(request.method === 'HEAD' ? undefined : tarball)
+    response.end(request.method === 'HEAD'
+      ? undefined
+      : tarball)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const remote = `http://127.0.0.1:${server.address().port}/layer.tar.gz`
@@ -75,20 +87,46 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
     await verifyMixed(remote)
     for (const scenario of scenarios) {
       const root = path.join(cwd, 'layer-selection', scenario)
-      const mainExtension = scenario === 'mjs-ts' ? 'mjs' : 'ts'
-      const layerExtension = scenario === 'mjs-ts' ? 'ts' : 'mjs'
+      const mainExtension = scenario === 'mjs-ts'
+        ? 'mjs'
+        : 'ts'
+      const layerExtension = scenario === 'mjs-ts'
+        ? 'ts'
+        : 'mjs'
       const explicit = scenario.startsWith('explicit')
       const configFile = scenario === 'explicit-outside'
         ? '../external/nuxt.config.mjs'
-        : scenario === 'explicit-symlink' ? './selected-link/custom.config.mjs' : './nuxt.config.mjs'
-      const sourceFile = explicit ? configFile : `nuxt.config.${mainExtension}`
+        : scenario === 'explicit-symlink'
+          ? './selected-link/custom.config.mjs'
+          : './nuxt.config.mjs'
+      const sourceFile = explicit
+        ? configFile
+        : `nuxt.config.${mainExtension}`
       const config = {
-        envSchema: { LAYER_ENABLED: { type: 'boolean' }, LAYER_COUNT: { type: 'number' } },
-        projects: { web: {
-          ...(explicit && { configFile, ...(scenario === 'explicit-symlink' && { configHost: 'nuxt' }) }),
-          targets: { build: 'node load.mjs' },
-        } },
-        products: { app: { env: { LAYER_ENABLED: 'true', LAYER_COUNT: '9', LAYER_MARKER: 'selected-layer-value', PRIVATE_TOKEN: 'LAYER_PRIVATE_SENTINEL' }, variants: { web: 'web' } } },
+        envSchema: {
+          LAYER_ENABLED: { type: 'boolean' },
+          LAYER_COUNT: { type: 'number' },
+        },
+        projects: {
+          web: {
+            ...(explicit && {
+              configFile,
+              ...(scenario === 'explicit-symlink' && { configHost: 'nuxt' }),
+            }),
+            targets: { build: 'node load.mjs' },
+          },
+        },
+        products: {
+          app: {
+            env: {
+              LAYER_ENABLED: 'true',
+              LAYER_COUNT: '9',
+              LAYER_MARKER: 'selected-layer-value',
+              PRIVATE_TOKEN: 'LAYER_PRIVATE_SENTINEL',
+            },
+            variants: { web: 'web' },
+          },
+        },
       }
       write(root, 'package.json', { private: true, type: 'module' })
       write(root, 'matrix.config.mjs', `export default ${JSON.stringify(config)}`)
@@ -114,7 +152,9 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
       })`
       const selectionFile = scenario === 'explicit-outside'
         ? '../external/selection.mjs'
-        : scenario === 'explicit-symlink' ? 'selected-source/selection.mjs' : 'selection.mjs'
+        : scenario === 'explicit-symlink'
+          ? 'selected-source/selection.mjs'
+          : 'selection.mjs'
       write(root, selectionFile, 'export const selection = "selected-root-title"')
       if (scenario === 'explicit-symlink') {
         write(root, 'selected-source/custom.config.mjs', selected)
@@ -155,7 +195,15 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
       await run(`layers-${scenario}-load`, ['exec', 'matrix', 'build', 'app'], root)
       const output = path.join(root, '.matrix/types/matrix-runtime.d.ts')
       const declaration = readFileSync(output, 'utf8')
-      for (const field of ['enabled: boolean', 'count: number', 'marker: string', 'nested: string', 'package: string', 'remote: string', 'second: string'])
+      for (const field of [
+        'enabled: boolean',
+        'count: number',
+        'marker: string',
+        'nested: string',
+        'package: string',
+        'remote: string',
+        'second: string',
+      ])
         assert.ok(declaration.includes(`readonly ${field}`), `${scenario} omitted Layer field ${field}`)
       if (version === '4.0.3')
         assert.doesNotMatch(declaration, /\bfirst\s*(?:\?\s*)?:/, `${scenario} unexpectedly exposed first`)
@@ -176,6 +224,8 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
     console.log(`Package Nuxt Layer/config selection passed: nuxt-${version}`)
   }
   finally {
-    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await new Promise((resolve, reject) => server.close(error => error
+      ? reject(error)
+      : resolve()))
   }
 }

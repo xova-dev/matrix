@@ -30,7 +30,10 @@ it('composes upstream maps for a Windows loader resource on every platform', asy
   const output = await new Promise<{ code: string, map: ConstructorParameters<typeof SourceMap>[0] }>((resolve, reject) => {
     const context = {
       resourcePath,
-      getOptions: () => ({ runtimeId: 'virtual:matrix/runtime', runtime: createMatrixRuntime({ NODE_ENV: 'production' }) }),
+      getOptions: () => ({
+        runtimeId: 'virtual:matrix/runtime',
+        runtime: createMatrixRuntime({ NODE_ENV: 'production' }),
+      }),
       _compiler: { webpack },
       async: () => (error: Error | null, code: string, map: ConstructorParameters<typeof SourceMap>[0]) => {
         if (error)
@@ -46,7 +49,9 @@ it('composes upstream maps for a Windows loader resource on every platform', asy
     bundle: true,
     write: false,
     format: 'cjs',
-    plugins: [MatrixUnplugin.esbuild({ types: false, inline: false })],
+    plugins: [
+      MatrixUnplugin.esbuild({ types: false, inline: false }),
+    ],
   })
   const context: Record<string, unknown> = {}
   runInNewContext(bundled.outputFiles[0]!.text, context)
@@ -83,9 +88,19 @@ it('preserves asset/resource bytes even with a script extension and no Matrix im
     context: root,
     entry: './entry.js',
     target: 'node',
-    output: { path: path.join(root, 'out'), filename: 'entry.cjs', assetModuleFilename: 'payload.bin' },
-    module: { rules: [{ test: /binary\.js$/, type: 'asset/resource' }] },
-    plugins: [MatrixUnplugin.webpack({ types: false })],
+    output: {
+      path: path.join(root, 'out'),
+      filename: 'entry.cjs',
+      assetModuleFilename: 'payload.bin',
+    },
+    module: {
+      rules: [
+        { test: /binary\.js$/, type: 'asset/resource' },
+      ],
+    },
+    plugins: [
+      MatrixUnplugin.webpack({ types: false }),
+    ],
   })
   expect(await readFile(path.join(root, 'out/payload.bin'))).toEqual(bytes)
 }, 30_000)
@@ -117,11 +132,30 @@ it.each([false, true])('preserves original error positions with upstream sourcem
     target: 'node',
     devtool: 'source-map',
     optimization: { minimize: false },
-    output: { path: path.join(root, 'out'), filename: 'entry.cjs' },
-    module: { rules: upstream ? [{ test: /entry\.js$/, use: [path.join(root, 'upstream.cjs')] }] : [] },
-    plugins: [MatrixUnplugin.webpack({ types: false })],
+    output: {
+      path: path.join(root, 'out'),
+      filename: 'entry.cjs',
+    },
+    module: {
+      rules: upstream
+        ? [
+            {
+              test: /entry\.js$/,
+              use: [
+                path.join(root, 'upstream.cjs'),
+              ],
+            },
+          ]
+        : [],
+    },
+    plugins: [
+      MatrixUnplugin.webpack({ types: false }),
+    ],
   })
-  const executed = spawnSync(process.execPath, ['--enable-source-maps', path.join(root, 'out/entry.cjs')], { encoding: 'utf8' })
+  const executed = spawnSync(process.execPath, [
+    '--enable-source-maps',
+    path.join(root, 'out/entry.cjs'),
+  ], { encoding: 'utf8' })
   expect(executed.status).toBe(1)
   expect(executed.stderr).toContain('MAP_SENTINEL')
   const originalColumn = source.split('\n')[4]!.indexOf('new Error') + 1

@@ -13,7 +13,9 @@ export interface TypeBatch {
 
 export class ProjectTypePreparationError extends Error {
   constructor(error: unknown, readonly project: string, readonly task?: string) {
-    super(error instanceof Error ? error.message : 'Unable to generate project types', { cause: error })
+    super(error instanceof Error
+      ? error.message
+      : 'Unable to generate project types', { cause: error })
   }
 }
 
@@ -35,7 +37,10 @@ export async function generateProjectTypes(batches: TypeBatch[], options: {
       declaration.output = output
       if (batch.publish)
         outputsToWrite.add(output)
-      const source = sources.get(output) ?? { projects: new Set<string>(), tasks: new Set<string>() }
+      const source = sources.get(output) ?? {
+        projects: new Set<string>(),
+        tasks: new Set<string>(),
+      }
       source.projects.add(batch.project)
       source.tasks.add(batch.task)
       sources.set(output, source)

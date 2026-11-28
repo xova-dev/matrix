@@ -16,7 +16,9 @@ afterEach(() => executions.cleanup(), cleanupTimeout)
 function resolveHostTypes(...[cwd, env, request, signal, session]: Parameters<typeof collectHostTypes>) {
   const controller = new AbortController()
   return executions.run(
-    () => collectHostTypes(cwd, env, request, signal ? AbortSignal.any([signal, controller.signal]) : controller.signal, session),
+    () => collectHostTypes(cwd, env, request, signal
+      ? AbortSignal.any([signal, controller.signal])
+      : controller.signal, session),
     () => controller.abort(),
   )
 }
@@ -26,16 +28,25 @@ async function fixture(settings: Record<string, unknown> = {}): Promise<string> 
   const write = async (file: string, value: unknown): Promise<void> => {
     const location = path.join(root, file)
     await mkdir(path.dirname(location), { recursive: true })
-    await writeFile(location, typeof value === 'string' ? value : JSON.stringify(value))
+    await writeFile(location, typeof value === 'string'
+      ? value
+      : JSON.stringify(value))
   }
   await write('package.json', { type: 'module' })
   await write('nuxt.config.ts', 'export default {}')
   await write('settings.json', settings)
-  await write('node_modules/nuxt/package.json', { type: 'module', exports: {
-    '.': settings.stringExports ? './index.js' : { import: './index.js' },
-    './kit': settings.stringExports ? './kit.js' : { import: './kit.js' },
-    './package.json': './package.json',
-  } })
+  await write('node_modules/nuxt/package.json', {
+    type: 'module',
+    exports: {
+      '.': settings.stringExports
+        ? './index.js'
+        : { import: './index.js' },
+      './kit': settings.stringExports
+        ? './kit.js'
+        : { import: './kit.js' },
+      './package.json': './package.json',
+    },
+  })
   await write('node_modules/nuxt/kit.js', `
     import { createRequire } from 'node:module'
     export { loadNuxt, buildNuxt } from './index.js'
@@ -113,10 +124,22 @@ describe('nuxt type preparation lifecycle', { timeout: processTestTimeout }, () 
   })
 
   it.each([
-    [{ readyError: true }, 'ready original failure'],
-    [{ hookError: true }, 'hook original failure'],
-    [{ hookError: true, closeError: true }, 'hook original failure; Nuxt close failed: close original failure'],
-    [{ environmentApi: true }, 'does not support experimental.viteEnvironmentApi'],
+    [
+      { readyError: true },
+      'ready original failure',
+    ],
+    [
+      { hookError: true },
+      'hook original failure',
+    ],
+    [
+      { hookError: true, closeError: true },
+      'hook original failure; Nuxt close failed: close original failure',
+    ],
+    [
+      { environmentApi: true },
+      'does not support experimental.viteEnvironmentApi',
+    ],
   ])('retains setup/config failures and cleanup errors: %j', async (settings, message) => {
     const root = await fixture(settings)
     await expect(resolveHostTypes(root, currentProcessEnv(), { host: (await findTypeHost(root))!, mode: 'test' })).rejects.toThrow(message)

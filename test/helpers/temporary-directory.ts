@@ -9,7 +9,12 @@ export async function temporaryDirectory(prefix: string, beforeRemove?: () => Pr
   const directory = await mkdtemp(path.join(os.tmpdir(), prefix))
   onTestFinished(async () => {
     await beforeRemove?.()
-    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    })
   }, cleanupTimeout)
   return directory
 }

@@ -104,12 +104,21 @@ export default defineMatrixConfig({
       targets: {
         dev: {
           command: 'pnpm dev',
-          readyWhen: { type: 'port', host: '127.0.0.1', port: 5173, timeout: 30_000 },
+          readyWhen: {
+            type: 'port',
+            host: '127.0.0.1',
+            port: 5173,
+            timeout: 30_000
+          },
         },
       },
     },
   },
-  products: { app: { variants: { web: 'web' } } },
+  products: {
+    app: {
+      variants: { web: 'web' }
+    }
+  },
 })
 ```
 
@@ -176,7 +185,9 @@ export default defineMatrixConfig({
     },
     beta: {
       version: '3.0.0',
-      variants: { desktop: { project: 'desktop', version: '3.1.0-rc.1' } },
+      variants: {
+        desktop: { project: 'desktop', version: '3.1.0-rc.1' }
+      },
     },
   },
 })

@@ -31,7 +31,12 @@ export function startWorker(url: URL, cwd: string, env: Record<string, string>):
   const started = channel.then((channel) => {
     if (disposal)
       return undefined
-    return startProcess({ file: process.execPath, args: [fileURLToPath(url)] }, cwd, {
+    return startProcess({
+      file: process.execPath,
+      args: [
+        fileURLToPath(url),
+      ],
+    }, cwd, {
       ...env,
       __MATRIX_WORKER_PIPE: channel.address,
     }, 'ignore')

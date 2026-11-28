@@ -45,7 +45,9 @@ async function main(): Promise<void> {
       }
       else {
         const hostEntry = require.resolve(request.host.name)
-        const viteEntry = request.host.name === 'vite' ? hostEntry : createRequire(hostEntry).resolve('vite')
+        const viteEntry = request.host.name === 'vite'
+          ? hostEntry
+          : createRequire(hostEntry).resolve('vite')
         type ViteApi = Pick<typeof import('vite'), 'resolveConfig'>
         const vite = await import(pathToFileURL(viteEntry).href) as Partial<ViteApi> & { default?: Partial<ViteApi> }
         const resolveConfig = vite.resolveConfig ?? vite.default?.resolveConfig
@@ -66,8 +68,11 @@ async function main(): Promise<void> {
           // Electron's dev lifecycle builds main/preload but serves renderer. Only resolve those configs here.
           for (const context of ['main', 'preload', 'renderer'] as const) {
             const config = resolved.config?.[context]
-            if (config)
-              await resolveConfig(config, context === 'renderer' ? command : 'build', nodeEnv, nodeEnv)
+            if (config) {
+              await resolveConfig(config, context === 'renderer'
+                ? command
+                : 'build', nodeEnv, nodeEnv)
+            }
           }
         }
       }
@@ -84,7 +89,11 @@ async function main(): Promise<void> {
       }
     }
     catch (error) {
-      result = { error: error instanceof Error ? error.message : 'Host configuration failed' }
+      result = {
+        error: error instanceof Error
+          ? error.message
+          : 'Host configuration failed',
+      }
     }
     channel.send(result)
   })

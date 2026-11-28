@@ -17,8 +17,14 @@ async function verifyPackagedWebpack(directory) {
     context: root,
     entry: './webpack-entry.js',
     target: 'node',
-    output: { path: path.join(root, 'webpack-out'), filename: 'entry.js', library: { type: 'commonjs2' } },
-    plugins: [matrix({ types: false })],
+    output: {
+      path: path.join(root, 'webpack-out'),
+      filename: 'entry.js',
+      library: { type: 'commonjs2' },
+    },
+    plugins: [
+      matrix({ types: false }),
+    ],
   })
   await new Promise((resolve, reject) => {
     compiler.run((error, stats) => {

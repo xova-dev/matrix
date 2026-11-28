@@ -8,7 +8,9 @@ const config = {
   configFile: false,
   root: await realpath(process.cwd()),
   base: './',
-  plugins: [matrix()],
+  plugins: [
+    matrix(),
+  ],
   build: { outDir: 'dist', emptyOutDir: true },
 }
 
@@ -21,7 +23,14 @@ if (process.argv[2] === 'build') {
   await build(config)
 }
 else {
-  const server = await createServer({ ...config, server: { host: '127.0.0.1', port: Number(process.env.WEB_PORT), strictPort: true } })
+  const server = await createServer({
+    ...config,
+    server: {
+      host: '127.0.0.1',
+      port: Number(process.env.WEB_PORT),
+      strictPort: true,
+    },
+  })
   await server.listen()
   await marker('started')
   server.printUrls()

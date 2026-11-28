@@ -3,7 +3,9 @@ import { resolveSchemaEnv } from '../config/env-schema.js'
 import { readPackageVersion, validateReleaseVersion } from './version.js'
 
 function applySuffix(value: string | undefined, suffix: string | undefined): string | undefined {
-  return value === undefined || suffix === undefined ? value : `${value}${suffix}`
+  return value === undefined || suffix === undefined
+    ? value
+    : `${value}${suffix}`
 }
 
 /** Resolve one immutable context for preparation, host resolution and commands. */
@@ -35,7 +37,9 @@ export function resolveExecutionContext(input: Omit<ProductContextInput, 'env'> 
 
 function envString(env: EnvMap, key: string): string | undefined {
   const value = env[key]
-  return value === undefined ? undefined : String(value)
+  return value === undefined
+    ? undefined
+    : String(value)
 }
 
 interface ProductContextInput {
@@ -51,7 +55,11 @@ interface ProductContextInput {
 
 /** Shared product identity and version contract for execution and host type preparation. */
 export function resolveProductContext({ config, product, variant, envName, env, projectRoot, requiredVersion = false, targetName = 'prepare' }: ProductContextInput): { id: string, name: string, slug: string, appId: string | undefined, version: string | undefined, env: EnvMap } {
-  const suffix = { ...config.suffixes?.[envName], ...product.suffixes?.[envName], ...variant.suffixes?.[envName] }
+  const suffix = {
+    ...config.suffixes?.[envName],
+    ...product.suffixes?.[envName],
+    ...variant.suffixes?.[envName],
+  }
   const name = envString(env, 'MATRIX_PRODUCT_NAME') ?? variant.name ?? product.name
   const slug = envString(env, 'MATRIX_PRODUCT_SLUG') ?? variant.slug ?? product.slug
   const appId = envString(env, 'MATRIX_PRODUCT_APP_ID') ?? variant.appId ?? product.appId
@@ -73,8 +81,12 @@ export function resolveProductContext({ config, product, variant, envName, env, 
       MATRIX_PRODUCT_ID: identity.id,
       MATRIX_PRODUCT_NAME: identity.name,
       MATRIX_PRODUCT_SLUG: identity.slug,
-      ...(identity.appId ? { MATRIX_PRODUCT_APP_ID: identity.appId } : {}),
-      ...(version === undefined ? {} : { MATRIX_PRODUCT_VERSION: version }),
+      ...(identity.appId
+        ? { MATRIX_PRODUCT_APP_ID: identity.appId }
+        : {}),
+      ...(version === undefined
+        ? {}
+        : { MATRIX_PRODUCT_VERSION: version }),
     },
   }
 }

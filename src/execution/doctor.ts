@@ -20,7 +20,9 @@ type DoctorInput = Omit<CreateExecutionPlanInput, 'productNames' | 'variantNames
 function targetFieldPath(input: DoctorInput, product: string, variant: string, target: string, field: string): string {
   const project = input.products[product]!.variants[variant]!.project
   const rawVariant = input.config.products[product]?.variants[variant]
-  const override = typeof rawVariant === 'object' ? rawVariant.targets?.[target] : undefined
+  const override = typeof rawVariant === 'object'
+    ? rawVariant.targets?.[target]
+    : undefined
   const variantField = override && typeof override === 'object' && Object.hasOwn(override, field)
   const base = variantField || !input.config.projects[project]?.targets[target]
     ? `products.${product}.variants.${variant}.targets.${target}`
@@ -65,7 +67,9 @@ export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[
         severity: 'error',
         subject: name,
         path: `projects.${name}.configFile`,
-        message: error instanceof Error ? error.message : String(error),
+        message: error instanceof Error
+          ? error.message
+          : String(error),
         suggestion: 'Set configFile to an existing, readable host config (and configHost for a custom filename), or remove it to use automatic discovery.',
       })
     }
@@ -122,7 +126,12 @@ export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[
 
         try {
           // Keep graph, environment, and package/version resolution identical to execution.
-          createExecutionPlan({ ...input, productNames: [productName], variantNames: [variantName], target: targetName })
+          createExecutionPlan({
+            ...input,
+            productNames: [productName],
+            variantNames: [variantName],
+            target: targetName,
+          })
         }
         catch (error) {
           if (!(error instanceof ExecutionPlanError))
@@ -130,10 +139,17 @@ export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[
           const origin = error.context
           const originSubject = [origin.product, origin.variant, origin.target].join(':')
           const diagnosticPath = origin.path ?? targetFieldPath(input, origin.product, origin.variant, origin.target, 'dependsOn')
-            + (origin.dependencyIndex === undefined ? '' : `[${origin.dependencyIndex}]`)
+            + (origin.dependencyIndex === undefined
+              ? ''
+              : `[${origin.dependencyIndex}]`)
           const key = JSON.stringify(origin.cycle
             ? ['cycle', ...origin.cycle]
-            : ['task', originSubject, diagnosticPath, error.message])
+            : [
+                'task',
+                originSubject,
+                diagnosticPath,
+                error.message,
+              ])
           let diagnostic = planErrors.get(key)
           if (!diagnostic) {
             diagnostic = {
@@ -152,7 +168,9 @@ export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[
             planErrors.set(key, diagnostic)
             diagnostics.push(diagnostic)
           }
-          if (origin.cycle ? !origin.cycle.includes(subject) : subject !== originSubject) {
+          if (origin.cycle
+            ? !origin.cycle.includes(subject)
+            : subject !== originSubject) {
             diagnostic.blockedTasks ??= []
             if (!diagnostic.blockedTasks.includes(subject))
               diagnostic.blockedTasks.push(subject)

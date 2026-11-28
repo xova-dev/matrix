@@ -19,7 +19,9 @@ export interface MaterializeArtifactOptions {
 }
 
 function archiveExtension(format: 'zip' | 'tar.gz'): string {
-  return format === 'zip' ? 'zip' : 'tar.gz'
+  return format === 'zip'
+    ? 'zip'
+    : 'tar.gz'
 }
 
 function timestamp(value: Date): string {
@@ -127,5 +129,7 @@ export async function materializeArtifact(options: MaterializeArtifactOptions): 
   }
 
   await pruneArtifacts(artifactDirectory, options.variant, options.retention)
-  return options.mode === 'archive' ? archivePath : movedPath
+  return options.mode === 'archive'
+    ? archivePath
+    : movedPath
 }

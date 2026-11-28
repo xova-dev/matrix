@@ -13,7 +13,9 @@ import { resolveExistingPath } from '../../src/utils/path.js'
 import { releaseResources, testResources } from '../helpers/test-resources.js'
 import { fixtureReadyTimeout, processTestTimeout } from '../helpers/timeouts.js'
 
-const waiting = vi.hoisted(() => ({ notify: () => {} }))
+const waiting = vi.hoisted(() => ({
+  notify: () => {},
+}))
 
 const filesystem = vi.hoisted(() => ({
   beforeClaim: async (_file: unknown) => {},
@@ -98,7 +100,24 @@ describe('type preparation coordination', () => {
     }
   })
 
-  it.each([null, {}, { strict: true, declarations: [null] }, { strict: true, declarations: [{ output: '/file', signature: '', keys: [42] }] }])('rejects malformed internal contracts clearly: %j', (contract) => {
+  it.each([
+    null,
+    {},
+    {
+      strict: true,
+      declarations: [null],
+    },
+    {
+      strict: true,
+      declarations: [
+        {
+          output: '/file',
+          signature: '',
+          keys: [42],
+        },
+      ],
+    },
+  ])('rejects malformed internal contracts clearly: %j', (contract) => {
     expect(() => resolvePreparedTypeDeclaration(JSON.stringify(contract), { cwd: '/project', env: {} })).toThrow('Invalid Matrix internal type contract')
   })
 
@@ -344,7 +363,10 @@ describe('type preparation coordination', () => {
       expect(entered).toEqual([])
       expect(await readdir(lock)).toEqual([owner])
       release()
-      expect(await Promise.race([Promise.all([first, second]), aborted])).toEqual([1, 2])
+      expect(await Promise.race([
+        Promise.all([first, second]),
+        aborted,
+      ])).toEqual([1, 2])
     }
     finally {
       clearTimeout(watchdog)
@@ -469,7 +491,11 @@ describe('type preparation coordination', () => {
     const controller = new AbortController()
     const successors: Promise<number>[] = []
     const { child, exited } = await resources.acquire(() => {
-      const child = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', `
+      const child = spawn(process.execPath, [
+        '--experimental-transform-types',
+        '--input-type=module',
+        '-e',
+        `
       import { registerHooks } from 'node:module';
       registerHooks({ resolve(specifier, context, next) {
         try { return next(specifier, context); }
@@ -483,7 +509,10 @@ describe('type preparation coordination', () => {
         process.stdout.write('locked');
         await new Promise(() => { setInterval(() => {}, 1000); });
       });
-      `], { stdio: ['ignore', 'pipe', 'pipe'] })
+      `,
+      ], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
       const exited = once(child, 'close')
       void exited.catch(() => undefined)
       return { child, exited }
@@ -513,7 +542,11 @@ describe('type preparation coordination', () => {
       await setImmediate()
       active--
       return value
-    }, AbortSignal.any([resources.signal, controller.signal, AbortSignal.timeout(fixtureReadyTimeout)]))))
+    }, AbortSignal.any([
+      resources.signal,
+      controller.signal,
+      AbortSignal.timeout(fixtureReadyTimeout),
+    ]))))
     expect(await Promise.all(successors)).toEqual([1, 2, 3])
     expect(maximum).toBe(1)
     // Normal release still permits a later invocation to acquire the lock.

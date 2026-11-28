@@ -12,7 +12,9 @@ export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema): EnvMap {
   assertEnvSchema(schema)
   const result = { ...env }
   for (const [key, field] of Object.entries(schema)) {
-    const value = Object.hasOwn(env, key) ? env[key] : field.default
+    const value = Object.hasOwn(env, key)
+      ? env[key]
+      : field.default
     if (value !== undefined)
       result[key] = String(parseEnvValue(key, field, value))
   }
@@ -21,11 +23,16 @@ export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema): EnvMap {
 
 /** Defaults are already resolved in task env; do not transport their values as metadata. */
 export function serializeEnvSchema(schema?: EnvSchema): string {
-  return JSON.stringify(Object.fromEntries(Object.entries(schema ?? {}).map(([key, field]) => [key, {
-    type: field.type,
-    optional: field.optional === true && field.default === undefined,
-    ...(field.type === 'enum' ? { values: field.values } : {}),
-  }])))
+  return JSON.stringify(Object.fromEntries(Object.entries(schema ?? {}).map(([key, field]) => [
+    key,
+    {
+      type: field.type,
+      optional: field.optional === true && field.default === undefined,
+      ...(field.type === 'enum'
+        ? { values: field.values }
+        : {}),
+    },
+  ])))
 }
 
 export function readEnvSchema(env: Record<string, unknown>): EnvSchema {

@@ -19,8 +19,12 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
         : compatibility.typecheck.dependencies),
       'vite': version,
       // Rolldown's optional WASM binding also requires explicit peers in strict installs.
-      ...(version.startsWith('8.') ? compatibility.vite8Dependencies : {}),
-      ...(electron ? { ...compatibility.electron.dependencies, 'electron': electron.electron, 'electron-vite': electron.electronVite } : {}),
+      ...(version.startsWith('8.')
+        ? compatibility.vite8Dependencies
+        : {}),
+      ...(electron
+        ? { ...compatibility.electron.dependencies, 'electron': electron.electron, 'electron-vite': electron.electronVite }
+        : {}),
     },
   })
   write(root, 'matrix.config.mjs', `export default ${JSON.stringify({
@@ -28,13 +32,22 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
       VITE_ENABLED: { type: 'boolean', default: false },
       VITE_LIMIT: { type: 'number', default: 3 },
     },
-    projects: { web: { targets: { build: 'node verify-build.mjs' } } },
-    products: { app: { env: {
-      VITE_LABEL: `public-${version}`,
-      PRIVATE_TOKEN: 'PRIVATE_SENTINEL',
-      MAIN_VITE_MAIN_ONLY: 'MAIN_SENTINEL',
-      PRELOAD_VITE_PRELOAD_ONLY: 'PRELOAD_SENTINEL',
-    }, variants: { web: 'web' } } },
+    projects: {
+      web: {
+        targets: { build: 'node verify-build.mjs' },
+      },
+    },
+    products: {
+      app: {
+        env: {
+          VITE_LABEL: `public-${version}`,
+          PRIVATE_TOKEN: 'PRIVATE_SENTINEL',
+          MAIN_VITE_MAIN_ONLY: 'MAIN_SENTINEL',
+          PRELOAD_VITE_PRELOAD_ONLY: 'PRELOAD_SENTINEL',
+        },
+        variants: { web: 'web' },
+      },
+    },
   })}`)
   write(root, 'vite.config.ts', [
     'import { defineConfig } from \'vite\'',
@@ -123,11 +136,19 @@ async function verifyNativeVite(root, consumer, compatibility, timings) {
   mkdirSync(cwd)
   write(cwd, 'package.json', { private: true, type: 'module' })
   write(cwd, 'matrix.config.mjs', `export default ${JSON.stringify({
-    projects: { web: { typegen: false, targets: { build: 'node build.mjs' } } },
-    products: Object.fromEntries(['alpha', 'beta'].map(name => [name, {
-      env: { VITE_API_BASE: `${name}-native`, PRIVATE_TOKEN: 'PRIVATE_NATIVE_SENTINEL' },
-      variants: { web: 'web' },
-    }])),
+    projects: {
+      web: {
+        typegen: false,
+        targets: { build: 'node build.mjs' },
+      },
+    },
+    products: Object.fromEntries(['alpha', 'beta'].map(name => [
+      name,
+      {
+        env: { VITE_API_BASE: `${name}-native`, PRIVATE_TOKEN: 'PRIVATE_NATIVE_SENTINEL' },
+        variants: { web: 'web' },
+      },
+    ])),
   })}`)
   write(cwd, 'vite.config.mjs', `
     import { appendFileSync } from 'node:fs'
@@ -139,7 +160,13 @@ async function verifyNativeVite(root, consumer, compatibility, timings) {
     export const privateValue = import.meta.env.PRIVATE_TOKEN
     export const matrixValue = import.meta.env.MATRIX_PRODUCT_KEY
   `)
-  write(cwd, 'tsconfig.json', { compilerOptions: { ...compatibility.typecheck.compilerOptions, types: ['vite/client'] }, include: ['entry.ts'] })
+  write(cwd, 'tsconfig.json', {
+    compilerOptions: {
+      ...compatibility.typecheck.compilerOptions,
+      types: ['vite/client'],
+    },
+    include: ['entry.ts'],
+  })
   write(cwd, 'build.mjs', `
     import assert from 'node:assert/strict'
     import { existsSync, readFileSync } from 'node:fs'
@@ -157,15 +184,22 @@ async function verifyNativeVite(root, consumer, compatibility, timings) {
     assert.equal(existsSync('.matrix'), false)
   `)
   const run = (phase, args, env) => {
-    const entry = args[0] === 'matrix' ? '@xova/matrix/bin/matrix.mjs' : 'typescript/bin/tsc'
-    return timings.measure(consumer.name, phase, () => execa(process.execPath, [path.join(root, 'node_modules', entry), ...args.slice(1)], { cwd, env, timeout: 60_000 }))
+    const entry = args[0] === 'matrix'
+      ? '@xova/matrix/bin/matrix.mjs'
+      : 'typescript/bin/tsc'
+    return timings.measure(consumer.name, phase, () => execa(process.execPath, [
+      path.join(root, 'node_modules', entry),
+      ...args.slice(1),
+    ], { cwd, env, timeout: 60_000 }))
   }
   await run('native-prepare', ['matrix', 'prepare'])
   assert.equal(existsSync(path.join(cwd, 'host-loads')), false, 'Explicit prepare loaded a native host')
   assert.equal(existsSync(path.join(cwd, '.matrix')), false)
   await run('native-types', ['tsc', '--noEmit'])
   for (const name of ['alpha', 'beta']) {
-    const loads = existsSync(path.join(cwd, 'host-loads')) ? readFileSync(path.join(cwd, 'host-loads'), 'utf8') : ''
+    const loads = existsSync(path.join(cwd, 'host-loads'))
+      ? readFileSync(path.join(cwd, 'host-loads'), 'utf8')
+      : ''
     await run(`native-build-${name}`, ['matrix', 'build', name], { NATIVE_EXPECTED_LOADS: loads })
   }
 }
@@ -176,7 +210,10 @@ export async function verifyConfigSelection(root, consumer, timings) {
   const cwd = path.join(root, 'config-selection')
   mkdirSync(cwd)
   write(cwd, 'package.json', { private: true, type: 'module' })
-  const run = (phase, args, expectation) => timings.measure(consumer.name, phase, () => execa(process.execPath, [path.join(root, 'node_modules/@xova/matrix/bin/matrix.mjs'), ...args.slice(1)], { cwd, timeout: 60_000 }), expectation)
+  const run = (phase, args, expectation) => timings.measure(consumer.name, phase, () => execa(process.execPath, [
+    path.join(root, 'node_modules/@xova/matrix/bin/matrix.mjs'),
+    ...args.slice(1),
+  ], { cwd, timeout: 60_000 }), expectation)
   write(cwd, 'index.html', '<script type="module" src="/entry.ts"></script>')
   write(cwd, 'entry.ts', `import { matrix } from 'virtual:matrix/runtime'; console.log(matrix.config.selected)`)
   write(cwd, 'electron-entry.ts', `import { matrix } from 'virtual:matrix/runtime/main'; console.log(matrix.config.selected)`)
@@ -188,7 +225,11 @@ export async function verifyConfigSelection(root, consumer, timings) {
     import { resolveConfig } from '${host}'
     await resolveConfig({ configFile: process.argv[2], logLevel: 'silent' }, 'build', 'production')
   `)
-  for (const filename of [...['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].map(extension => `${basename}.${extension}`), 'custom.config.mjs', basename]) {
+  for (const filename of [
+    ...['js', 'mjs', 'cjs', 'ts', 'mts', 'cts'].map(extension => `${basename}.${extension}`),
+    'custom.config.mjs',
+    basename,
+  ]) {
     const explicit = filename === 'custom.config.mjs' || filename === basename
     const value = `selected-${filename}-value`
     const config = consumer.electron
@@ -200,9 +241,22 @@ export async function verifyConfigSelection(root, consumer, timings) {
       ? `module.exports = async () => { const matrix = (await import('@xova/matrix/vite')).default; return ${config} }`
       : `import matrix from '@xova/matrix/vite'; export default ${config}`)
     write(cwd, 'matrix.config.mjs', `export default ${JSON.stringify({
-      envSchema: { APP_ENABLED: { type: 'boolean', default: true } },
-      projects: { web: { ...(explicit && { configFile: filename }), ...(filename === 'custom.config.mjs' && { configHost: host }), targets: { build: 'node build.mjs' } } },
-      products: { app: { env: { APP_SELECTED: value, SELECTED_CONFIG: filename }, variants: { web: 'web' } } },
+      envSchema: {
+        APP_ENABLED: { type: 'boolean', default: true },
+      },
+      projects: {
+        web: {
+          ...(explicit && { configFile: filename }),
+          ...(filename === 'custom.config.mjs' && { configHost: host }),
+          targets: { build: 'node build.mjs' },
+        },
+      },
+      products: {
+        app: {
+          env: { APP_SELECTED: value, SELECTED_CONFIG: filename },
+          variants: { web: 'web' },
+        },
+      },
     })}`)
     if (explicit)
       write(cwd, `${basename}.ts`, 'throw new Error("Explicit config must bypass the default candidate")')
@@ -240,10 +294,27 @@ async function verifyPreparationLifecycle(root, consumer, timings) {
   mkdirSync(cwd)
   write(cwd, 'package.json', { private: true, type: 'module', version: '1.0.0' })
   write(cwd, 'matrix.config.mjs', `export default ${JSON.stringify({
-    projects: { web: { prepare: ['node prepare.mjs', 'node verify.mjs'], targets: { build: ['node verify.mjs', 'node build.mjs'] } } },
+    projects: {
+      web: {
+        prepare: ['node prepare.mjs', 'node verify.mjs'],
+        targets: {
+          build: ['node verify.mjs', 'node build.mjs'],
+        },
+      },
+    },
     products: {
-      alpha: { version: '2.0.0', appId: 'app.alpha', env: { VITE_ALPHA: 'alpha' }, variants: { web: 'web' } },
-      beta: { version: '3.0.0', appId: 'app.beta', env: { VITE_BETA: 'beta' }, variants: { web: 'web' } },
+      alpha: {
+        version: '2.0.0',
+        appId: 'app.alpha',
+        env: { VITE_ALPHA: 'alpha' },
+        variants: { web: 'web' },
+      },
+      beta: {
+        version: '3.0.0',
+        appId: 'app.beta',
+        env: { VITE_BETA: 'beta' },
+        variants: { web: 'web' },
+      },
     },
   })}`)
   write(cwd, 'context.mjs', `export const context = () => ['MATRIX_PRODUCT_KEY', 'MATRIX_PRODUCT_VERSION', 'MATRIX_PRODUCT_APP_ID', 'MATRIX_VARIANT', 'MATRIX_TARGET', 'MATRIX_ENV_NAME', 'NODE_ENV'].map(key => process.env[key])`)
@@ -266,7 +337,10 @@ async function verifyPreparationLifecycle(root, consumer, timings) {
   `)
   write(cwd, 'entry.mjs', `import { matrix } from 'virtual:matrix/runtime'; export const product = matrix.product.key;`)
   write(cwd, 'build.mjs', `import { build } from 'vite'; await build();`)
-  const run = args => timings.measure(consumer.name, 'context-preparation', () => execa(process.execPath, [path.join(root, 'node_modules/@xova/matrix/bin/matrix.mjs'), ...args], { cwd, timeout: 60_000 }))
+  const run = args => timings.measure(consumer.name, 'context-preparation', () => execa(process.execPath, [
+    path.join(root, 'node_modules/@xova/matrix/bin/matrix.mjs'),
+    ...args,
+  ], { cwd, timeout: 60_000 }))
   for (const product of ['alpha', 'beta', 'alpha']) {
     await run(['build', product, '--env', 'staging'])
     assert.equal(JSON.parse(readFileSync(path.join(cwd, 'generated.json'), 'utf8'))[0], product)
@@ -329,7 +403,9 @@ export async function verifyViteCompatibility(tarball, root, compatibility, conc
           const scoped = readFileSync(path.join(cwd, `.matrix/types/matrix-runtime-${scope}.d.ts`), 'utf8')
           assert.ok(scoped.includes(`virtual:matrix/runtime/${scope}`))
           assert.match(scoped, new RegExp(`readonly ${scope}Only: string`))
-          assert.doesNotMatch(scoped, scope === 'main' ? /PRELOAD_VITE_|SENTINEL/ : /MAIN_VITE_|SENTINEL/)
+          assert.doesNotMatch(scoped, scope === 'main'
+            ? /PRELOAD_VITE_|SENTINEL/
+            : /MAIN_VITE_|SENTINEL/)
         }
       }
       await run('types', ['tsc', '--noEmit'])

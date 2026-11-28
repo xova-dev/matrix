@@ -19,7 +19,13 @@ process.on('SIGINT', interrupt)
 process.on('SIGTERM', interrupt)
 
 async function run(file, args, cwd) {
-  return execa(file, args, { cwd, stdio: 'inherit', timeout: 900_000, killDescendants: true, cancelSignal: controller.signal })
+  return execa(file, args, {
+    cwd,
+    stdio: 'inherit',
+    timeout: 900_000,
+    killDescendants: true,
+    cancelSignal: controller.signal,
+  })
 }
 
 async function prepareLockedConsumer(tarball) {
@@ -54,7 +60,9 @@ async function prepareLockedConsumer(tarball) {
   }
   // Keep every registry version, integrity and peer snapshot unchanged. Only
   // the workspace link is replaced; installation must not resolve newer deps.
-  lock.snapshots[snapshot] = { dependencies: Object.fromEntries(Object.entries(matrixDependencies).map(([name, dependency]) => [name, dependency.version])) }
+  lock.snapshots[snapshot] = {
+    dependencies: Object.fromEntries(Object.entries(matrixDependencies).map(([name, dependency]) => [name, dependency.version])),
+  }
   const workspace = parse(await readFile(path.join(repository, 'pnpm-workspace.yaml'), 'utf8'))
   delete workspace.packages
   delete workspace.catalog
@@ -66,8 +74,18 @@ async function prepareLockedConsumer(tarball) {
 
 const failures = []
 try {
-  const generated = new Set(['node_modules', 'dist', 'release', 'artifacts', '.prepared', '.matrix'])
-  await cp(example, consumer, { recursive: true, filter: source => !generated.has(path.basename(source)) && !path.basename(source).startsWith('.matrix-acceptance-') && !path.basename(source).startsWith('.env') })
+  const generated = new Set([
+    'node_modules',
+    'dist',
+    'release',
+    'artifacts',
+    '.prepared',
+    '.matrix',
+  ])
+  await cp(example, consumer, {
+    recursive: true,
+    filter: source => !generated.has(path.basename(source)) && !path.basename(source).startsWith('.matrix-acceptance-') && !path.basename(source).startsWith('.env'),
+  })
   await run('pnpm', ['pack', '--pack-destination', temporaryRoot], repository)
   const tarball = (await readdir(temporaryRoot)).find(name => name.endsWith('.tgz'))
   if (!tarball)

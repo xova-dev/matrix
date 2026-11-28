@@ -25,12 +25,16 @@ async function fixture(setup: boolean) {
   const source = [
     setup ? '<script setup lang="ts">' : '<script lang="ts">',
     'import { matrix as context } from "virtual:matrix/runtime";',
-    ...(setup ? [] : ['export default { setup() {']),
+    ...(setup
+      ? []
+      : ['export default { setup() {']),
     'const label: string = context',
     '  .product.name;',
     'if (context.isDevelopment) globalThis.devReady = import("./dev-only.js");',
     'if (context.isProduction && globalThis.fail) throw new Error("VUE_MAP_SENTINEL");',
-    ...(setup ? [] : ['return { label }; } };']),
+    ...(setup
+      ? []
+      : ['return { label }; } };']),
     '</script>',
     '<template><p class="fixture">{{ label }}</p></template>',
     '<style>.fixture::after { content: "STYLE_SENTINEL matrix.isProduction"; }</style>',
@@ -59,16 +63,32 @@ it.each([
     envFile: false,
     publicDir: false,
     logLevel: 'silent',
-    plugins: [MatrixUnplugin.vite({ types: false }), vue()],
+    plugins: [
+      MatrixUnplugin.vite({ types: false }),
+      vue(),
+    ],
     build: {
       write: false,
       minify: false,
       sourcemap: true,
-      ...(ssr ? { ssr: entry } : { lib: { entry, formats: ['cjs'] as ['cjs'], fileName: () => 'entry.cjs' } }),
-      rollupOptions: { external: /^vue(?:\/|$)/, output: { format: 'cjs', entryFileNames: 'entry.cjs' } },
+      ...(ssr
+        ? { ssr: entry }
+        : {
+            lib: {
+              entry,
+              formats: ['cjs'] as ['cjs'],
+              fileName: () => 'entry.cjs',
+            },
+          }),
+      rollupOptions: {
+        external: /^vue(?:\/|$)/,
+        output: { format: 'cjs', entryFileNames: 'entry.cjs' },
+      },
     },
   })
-  const output = Array.isArray(result) ? result[0]! : result
+  const output = Array.isArray(result)
+    ? result[0]!
+    : result
   if (!('output' in output))
     throw new Error('Expected Vite build output')
   const chunks = output.output.filter(item => item.type === 'chunk')
@@ -81,7 +101,9 @@ it.each([
   expect(await renderToString(createSSRApp(module.exports.component))).toBe('<p class="fixture">vue-fixture</p>')
   if (!ssr) {
     const css = output.output.find(item => item.type === 'asset' && item.fileName.endsWith('.css'))
-    expect(css?.type === 'asset' ? css.source : undefined).toContain('STYLE_SENTINEL matrix.isProduction')
+    expect(css?.type === 'asset'
+      ? css.source
+      : undefined).toContain('STYLE_SENTINEL matrix.isProduction')
   }
   if (!chunk.map)
     throw new Error('Expected Vue sourcemap')
@@ -106,7 +128,10 @@ it('preserves development branches through the real Vue dev/SSR pipeline', async
     envFile: false,
     publicDir: false,
     logLevel: 'silent',
-    plugins: [vue(), MatrixUnplugin.vite({ types: false })],
+    plugins: [
+      vue(),
+      MatrixUnplugin.vite({ types: false }),
+    ],
     server: { middlewareMode: true, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
   })

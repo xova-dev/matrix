@@ -89,14 +89,24 @@ export function createRuntimeBuilder(): {
         const code = `"use strict";\n${source}`
         // Transform raw source, before type erasure; host-only tests cannot
         // prove that the shared transformer itself understands TS wrappers.
-        const compiled = mode === 'shared' ? inlineMatrixReads(code, filename, runtimeId, runtimeSnapshot)?.code ?? code : code
+        const compiled = mode === 'shared'
+          ? inlineMatrixReads(code, filename, runtimeId, runtimeSnapshot)?.code ?? code
+          : code
         await writeFile(filename, compiled)
       }
       const plugins = (options.plugins ?? [{}]).map(option => ({ ...option, types: false as const }))
       const reference = {
         name: 'reference-snapshot',
-        resolveId(id: string) { return id === runtimeId ? '\0reference-snapshot' : undefined },
-        load(id: string) { return id === '\0reference-snapshot' ? referenceRuntime : undefined },
+        resolveId(id: string) {
+          return id === runtimeId
+            ? '\0reference-snapshot'
+            : undefined
+        },
+        load(id: string) {
+          return id === '\0reference-snapshot'
+            ? referenceRuntime
+            : undefined
+        },
       }
       if (host === 'vite') {
         await vite({
@@ -105,14 +115,27 @@ export function createRuntimeBuilder(): {
           envFile: false,
           publicDir: false,
           logLevel: 'silent',
-          oxc: { jsx: { runtime: 'classic' } },
-          plugins: mode === 'plugin' ? plugins.map(option => MatrixUnplugin.vite(option)) : [reference],
+          oxc: {
+            jsx: { runtime: 'classic' },
+          },
+          plugins: mode === 'plugin'
+            ? plugins.map(option => MatrixUnplugin.vite(option))
+            : [reference],
           build: {
             outDir: out,
             target: 'esnext',
             minify: options.minify ?? false,
-            lib: { entry, formats: [cjs ? 'cjs' : 'es'], fileName: () => outputEntry },
-            rollupOptions: { treeshake: mode !== 'reference', output: { chunkFileNames: outputChunk } },
+            lib: {
+              entry,
+              formats: [
+                cjs ? 'cjs' : 'es',
+              ],
+              fileName: () => outputEntry,
+            },
+            rollupOptions: {
+              treeshake: mode !== 'reference',
+              output: { chunkFileNames: outputChunk },
+            },
           },
         })
       }
@@ -127,16 +150,37 @@ export function createRuntimeBuilder(): {
             if (warning.code !== 'MODULE_LEVEL_DIRECTIVE')
               warn(warning)
           },
-          plugins: [{
-            name: 'fixture-typescript',
-            async transform(code, id) {
-              if (/\.(?:[cm]?ts|[jt]sx)$/.test(id))
-                return transform(code, { loader: id.endsWith('.tsx') ? 'tsx' : id.endsWith('.jsx') ? 'jsx' : 'ts', format: 'esm', target: 'esnext', sourcemap: true, sourcefile: id })
+          plugins: [
+            {
+              name: 'fixture-typescript',
+              async transform(code, id) {
+                if (/\.(?:[cm]?ts|[jt]sx)$/.test(id)) {
+                  return transform(code, {
+                    loader: id.endsWith('.tsx')
+                      ? 'tsx'
+                      : id.endsWith('.jsx')
+                        ? 'jsx'
+                        : 'ts',
+                    format: 'esm',
+                    target: 'esnext',
+                    sourcemap: true,
+                    sourcefile: id,
+                  })
+                }
+              },
             },
-          }, ...(mode === 'plugin' ? plugins.map(option => MatrixUnplugin.rollup(option)) : [reference])],
+            ...(mode === 'plugin'
+              ? plugins.map(option => MatrixUnplugin.rollup(option))
+              : [reference]),
+          ],
         })
         try {
-          await built.write({ dir: out, format: cjs ? 'cjs' : 'es', entryFileNames: outputEntry, chunkFileNames: outputChunk })
+          await built.write({
+            dir: out,
+            format: cjs ? 'cjs' : 'es',
+            entryFileNames: outputEntry,
+            chunkFileNames: outputChunk,
+          })
         }
         finally { await built.close() }
       }
@@ -154,13 +198,15 @@ export function createRuntimeBuilder(): {
           logLevel: 'silent',
           plugins: mode === 'plugin'
             ? plugins.map(option => MatrixUnplugin.esbuild(option))
-            : [{
-                name: reference.name,
-                setup(build) {
-                  build.onResolve({ filter: /^virtual:matrix\/runtime$/ }, () => ({ path: 'snapshot', namespace: 'reference' }))
-                  build.onLoad({ filter: /.*/, namespace: 'reference' }, () => ({ contents: referenceRuntime, loader: 'js' }))
+            : [
+                {
+                  name: reference.name,
+                  setup(build) {
+                    build.onResolve({ filter: /^virtual:matrix\/runtime$/ }, () => ({ path: 'snapshot', namespace: 'reference' }))
+                    build.onLoad({ filter: /.*/, namespace: 'reference' }, () => ({ contents: referenceRuntime, loader: 'js' }))
+                  },
                 },
-              }],
+              ],
         })
       }
       else {
@@ -174,12 +220,30 @@ export function createRuntimeBuilder(): {
           target: 'node22',
           devtool: false,
           experiments: { outputModule: !cjs },
-          output: { path: out, filename: outputEntry, chunkFilename: `[name]${outputExtension}`, module: !cjs, chunkFormat: cjs ? 'commonjs' : 'module', chunkLoading: cjs ? 'require' : 'import' },
+          output: {
+            path: out,
+            filename: outputEntry,
+            chunkFilename: `[name]${outputExtension}`,
+            module: !cjs,
+            chunkFormat: cjs ? 'commonjs' : 'module',
+            chunkLoading: cjs ? 'require' : 'import',
+          },
           optimization: { minimize: options.minify ?? false },
-          module: { rules: [{ test: /\.(?:[cm]?ts|[jt]sx)$/, use: [fileURLToPath(new URL('./typescript-loader.cjs', import.meta.url))] }] },
+          module: {
+            rules: [
+              {
+                test: /\.(?:[cm]?ts|[jt]sx)$/,
+                use: [
+                  fileURLToPath(new URL('./typescript-loader.cjs', import.meta.url)),
+                ],
+              },
+            ],
+          },
           plugins: mode === 'plugin'
             ? plugins.map(option => MatrixUnplugin.webpack(option))
-            : [new webpack.NormalModuleReplacementPlugin(/^virtual:matrix\/runtime$/, referenceFile)],
+            : [
+                new webpack.NormalModuleReplacementPlugin(/^virtual:matrix\/runtime$/, referenceFile),
+              ],
         })
       }
       const files = await Promise.all((await readdir(out)).filter(name => name.endsWith(outputExtension)).map(async name => ({ name, code: await readFile(path.join(out, name), 'utf8') })))
@@ -188,7 +252,13 @@ export function createRuntimeBuilder(): {
         code: files.map(file => file.code).join('\n'),
         async run(globals: Record<string, unknown> = {}): Promise<Observation> {
           const input = serialize({ key: 'isProduction', events: [], ...globals }).toString('base64')
-          const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', runner, path.join(out, outputEntry), input], { timeout: 10_000 })
+          const { stdout } = await promisify(execFile)(process.execPath, [
+            '--input-type=module',
+            '-e',
+            runner,
+            path.join(out, outputEntry),
+            input,
+          ], { timeout: 10_000 })
           const marker = 'MATRIX_TEST_RESULT:'
           const offset = stdout.lastIndexOf(marker)
           if (offset < 0)

@@ -83,7 +83,14 @@ export function createTestExecution(): TestExecution {
       signal.removeEventListener('abort', cancel)
       process.removeListener('newListener', listenerAdded)
       process.exitCode = exitCode
-      const errors = [...new Set([...cancellationErrors, ...outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : [])])]
+      const errors = [
+        ...new Set([
+          ...cancellationErrors,
+          ...outcomes.flatMap(outcome => outcome.status === 'rejected'
+            ? [outcome.reason]
+            : []),
+        ]),
+      ]
       throwFailures(errors)
     },
   }

@@ -39,19 +39,56 @@ describe('deferred preparation contracts', { timeout: workflowTestTimeout }, () 
     await writeFile(path.join(cwd, 'package.json'), '{"type":"module"}')
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       projects: {
-        web: { ...(!sharedOwner ? { prepare: 'node prepare.mjs' } : {}), targets: { build: 'node build.mjs' } },
-        ...(sharedOwner ? { other: { prepare: 'node prepare.mjs', targets: { build: 'node build.mjs' } } } : {}),
+        web: {
+          ...(!sharedOwner
+            ? { prepare: 'node prepare.mjs' }
+            : {}),
+          targets: { build: 'node build.mjs' },
+        },
+        ...(sharedOwner
+          ? {
+              other: {
+                prepare: 'node prepare.mjs',
+                targets: { build: 'node build.mjs' },
+              },
+            }
+          : {}),
       },
       products: {
         alpha: {
           env: { VITE_ALPHA: 'alpha' },
           variants: {
-            early: { project: 'web', targets: { build: { command: sharedOwner ? 'node build.mjs' : 'node early.mjs', prepare: false } } },
-            later: { project: sharedOwner ? 'other' : 'web', targets: { build: { dependsOn: ['early'] } } },
-            last: { project: 'web', targets: { build: { dependsOn: ['later'] } } },
+            early: {
+              project: 'web',
+              targets: {
+                build: {
+                  command: sharedOwner ? 'node build.mjs' : 'node early.mjs',
+                  prepare: false,
+                },
+              },
+            },
+            later: {
+              project: sharedOwner ? 'other' : 'web',
+              targets: {
+                build: {
+                  dependsOn: ['early'],
+                },
+              },
+            },
+            last: {
+              project: 'web',
+              targets: {
+                build: {
+                  dependsOn: ['later'],
+                },
+              },
+            },
           },
         },
-        beta: { env: { VITE_BETA: 'beta' }, variants: { web: 'web' } },
+        beta: {
+          env: { VITE_BETA: 'beta' },
+          variants: { web: 'web' },
+        },
       },
     })}`)
     const plugin = fileURLToPath(new URL('../../src/unplugin/vite.ts', import.meta.url))
@@ -92,7 +129,11 @@ describe('deferred preparation contracts', { timeout: workflowTestTimeout }, () 
     const evaluations = (await readFile(path.join(cwd, 'evaluations.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
     const contexts = [
       ['alpha', 'early', 'web'],
-      ['alpha', 'later', sharedOwner ? 'other' : 'web'],
+      [
+        'alpha',
+        'later',
+        sharedOwner ? 'other' : 'web',
+      ],
       ['alpha', 'last', 'web'],
       ['beta', 'web', 'web'],
     ].flatMap(([product, variant, project]) => ['dev', 'build'].map(target => [product, variant, target, project]))
@@ -106,6 +147,8 @@ describe('deferred preparation contracts', { timeout: workflowTestTimeout }, () 
     for (const entry of preparedEvaluations)
       expect(entry.generated).toEqual(entry.context)
     const active = evaluations.filter(entry => entry.active)
-    expect(new Set(active.map(entry => entry.context[1]))).toEqual(new Set(sharedOwner ? ['early', 'later', 'last'] : ['later', 'last']))
+    expect(new Set(active.map(entry => entry.context[1]))).toEqual(new Set(sharedOwner
+      ? ['early', 'later', 'last']
+      : ['later', 'last']))
   })
 })

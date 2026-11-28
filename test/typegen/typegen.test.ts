@@ -17,24 +17,72 @@ afterEach(async () => {
 })
 
 describe('matrix type generation', () => {
-  it.each(['different-values', 'same-values', 'camel-case', 'cross-product', 'schema'])('rejects strict %s aliases without replacing valid declarations or leaking values', async (scenario) => {
+  it.each([
+    'different-values',
+    'same-values',
+    'camel-case',
+    'cross-product',
+    'schema',
+  ])('rejects strict %s aliases without replacing valid declarations or leaking values', async (scenario) => {
     const cwd = await mkdtemp(path.join(os.tmpdir(), 'matrix-strict-types-'))
     temporaryDirectories.push(cwd)
-    const common = { cwd, envPrefix: ['VITE_', 'NUXT_PUBLIC_'], strictPublicFields: true }
-    const first = scenario === 'camel-case' ? 'NUXT_PUBLIC_API_BASE' : 'VITE_API_BASE'
-    const second = scenario === 'camel-case' ? 'NUXT_PUBLIC_API__BASE' : 'NUXT_PUBLIC_API_BASE'
-    const output = await generateMatrixTypes({ ...common, env: { [first]: 'FIRST_PRIVATE_VALUE' } })
+    const common = {
+      cwd,
+      envPrefix: ['VITE_', 'NUXT_PUBLIC_'],
+      strictPublicFields: true,
+    }
+    const first = scenario === 'camel-case'
+      ? 'NUXT_PUBLIC_API_BASE'
+      : 'VITE_API_BASE'
+    const second = scenario === 'camel-case'
+      ? 'NUXT_PUBLIC_API__BASE'
+      : 'NUXT_PUBLIC_API_BASE'
+    const output = await generateMatrixTypes({
+      ...common,
+      env: { [first]: 'FIRST_PRIVATE_VALUE' },
+    })
     const declaration = await readFile(output, 'utf8')
-    const secondValue = scenario === 'same-values' ? 'FIRST_PRIVATE_VALUE' : 'SECOND_PRIVATE_VALUE'
+    const secondValue = scenario === 'same-values'
+      ? 'FIRST_PRIVATE_VALUE'
+      : 'SECOND_PRIVATE_VALUE'
     const batches: GenerateMatrixTypesOptions[][] = scenario === 'cross-product'
-      ? [[{ ...common, env: { [first]: 'FIRST_PRIVATE_VALUE' } }], [{ ...common, env: { [second]: secondValue } }]]
-      : [[{
-          ...common,
-          env: { [first]: 'FIRST_PRIVATE_VALUE', ...(scenario !== 'schema' && { [second]: secondValue }) },
-          ...(scenario === 'schema' && { envSchema: { [second]: { type: 'string', optional: true } } }),
-        }]]
+      ? [
+          [
+            {
+              ...common,
+              env: { [first]: 'FIRST_PRIVATE_VALUE' },
+            },
+          ],
+          [
+            {
+              ...common,
+              env: { [second]: secondValue },
+            },
+          ],
+        ]
+      : [
+          [
+            {
+              ...common,
+              env: {
+                [first]: 'FIRST_PRIVATE_VALUE',
+                ...(scenario !== 'schema' && { [second]: secondValue }),
+              },
+              ...(scenario === 'schema' && {
+                envSchema: {
+                  [second]: { type: 'string', optional: true },
+                },
+              }),
+            },
+          ],
+        ]
     const diagnostic = new RegExp(`^Ambiguous environment fields ${[first, second].sort().join(' and ')}: both map to matrix\\.config\\.apiBase$`)
-    for (const products of scenario === 'cross-product' ? [batches, [...batches].reverse()] : [batches]) {
+    for (const products of scenario === 'cross-product'
+      ? [
+          batches,
+          [...batches].reverse(),
+        ]
+      : [batches]) {
       await expect(async () => {
         for (const options of mergePreparedTypes(products))
           await generateMatrixTypes(options)
@@ -48,10 +96,24 @@ describe('matrix type generation', () => {
   })
 
   it('merges the same strict public field across products', () => {
-    const common = { cwd: '/shared', envPrefix: ['VITE_', 'NUXT_PUBLIC_'], strictPublicFields: true }
+    const common = {
+      cwd: '/shared',
+      envPrefix: ['VITE_', 'NUXT_PUBLIC_'],
+      strictPublicFields: true,
+    }
     expect(renderMatrixTypes(mergePreparedTypes([
-      [{ ...common, env: { VITE_API_BASE: 'alpha' } }],
-      [{ ...common, env: { VITE_API_BASE: 'beta' } }],
+      [
+        {
+          ...common,
+          env: { VITE_API_BASE: 'alpha' },
+        },
+      ],
+      [
+        {
+          ...common,
+          env: { VITE_API_BASE: 'beta' },
+        },
+      ],
     ])[0]!)).toContain('readonly apiBase: string')
   })
 
@@ -65,13 +127,31 @@ describe('matrix type generation', () => {
       },
     }
     const batches = [
-      [{ ...common, env: { VITE_ALPHA: '', VITE_SHARED: '', VITE_REQUIRED: '' } }],
-      [{ ...common, env: { VITE_BETA: '', VITE_SHARED: '' } }],
+      [
+        {
+          ...common,
+          env: { VITE_ALPHA: '', VITE_SHARED: '', VITE_REQUIRED: '' },
+        },
+      ],
+      [
+        {
+          ...common,
+          env: { VITE_BETA: '', VITE_SHARED: '' },
+        },
+      ],
     ]
     const declarations = mergePreparedTypes(batches).map(renderMatrixTypes)
     expect(mergePreparedTypes([...batches].reverse()).map(renderMatrixTypes)).toEqual(declarations)
     const declaration = declarations[0]!
-    for (const field of ['alpha?: string', 'beta?: string', 'shared: string', 'required: number', 'default: boolean', 'optional?: string', 'VITE_ALPHA?: string'])
+    for (const field of [
+      'alpha?: string',
+      'beta?: string',
+      'shared: string',
+      'required: number',
+      'default: boolean',
+      'optional?: string',
+      'VITE_ALPHA?: string',
+    ])
       expect(declaration).toContain(`readonly ${field}`)
   })
 
@@ -84,7 +164,10 @@ describe('matrix type generation', () => {
       scope: 'main',
       env: { VITE_CONTEXT: '', VITE_MAIN_ONLY: '', VITE_ALWAYS: '' },
       envSchema: {
-        VITE_TYPED: { type: 'enum' as const, values: ['main', 'worker'] as const },
+        VITE_TYPED: {
+          type: 'enum' as const,
+          values: ['main', 'worker'] as const,
+        },
         VITE_DEFAULT: { type: 'boolean' as const, default: false },
       },
     }
@@ -98,7 +181,16 @@ describe('matrix type generation', () => {
         VITE_DEFAULT: { type: 'string' as const, optional: true },
       },
     }
-    const batches = [[main, renderer], [main, { ...renderer, env: { VITE_ALWAYS: '' } }]]
+    const batches = [
+      [main, renderer],
+      [
+        main,
+        {
+          ...renderer,
+          env: { VITE_ALWAYS: '' },
+        },
+      ],
+    ]
     const declarations = mergePreparedTypes(batches)
     const rendered = declarations.map(renderMatrixTypes)
     expect(mergePreparedTypes([...batches].reverse()).map(renderMatrixTypes)).toEqual(rendered)
@@ -116,13 +208,22 @@ describe('matrix type generation', () => {
     expect(rendered[1]).not.toContain('VITE_MAIN_ONLY')
     const aliased = mergePreparedTypes(batches.map(batch => batch.map(declaration => ({
       ...declaration,
-      typeProjectRoot: declaration.scope === 'renderer' ? renderer.cwd : project,
+      typeProjectRoot: declaration.scope === 'renderer'
+        ? renderer.cwd
+        : project,
     }))))
     expect(aliased.map(renderMatrixTypes)).toEqual(rendered)
-    const reowned = [...batches, [
-      { ...main, typeProjectRoot: main.cwd },
-      { ...renderer, typeProjectRoot: renderer.cwd, env: { VITE_ALWAYS: '' } },
-    ]]
+    const reowned = [
+      ...batches,
+      [
+        { ...main, typeProjectRoot: main.cwd },
+        {
+          ...renderer,
+          typeProjectRoot: renderer.cwd,
+          env: { VITE_ALWAYS: '' },
+        },
+      ],
+    ]
     // Later aliases can replace all output contributors; retain the original
     // parent ownership when reconciling globals, regardless of batch order.
     expect(mergePreparedTypes(reowned).map(renderMatrixTypes)).toEqual(rendered)
@@ -160,10 +261,24 @@ describe('matrix type generation', () => {
       noEmit: true,
       skipLibCheck: false,
       types: [],
-      paths: { '@xova/matrix/runtime': [fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url))] },
+      paths: {
+        '@xova/matrix/runtime': [
+          fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url)),
+        ],
+      },
     })
     expect(ts.getPreEmitDiagnostics(program).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([])
-    const separate = mergePreparedTypes([[main, { ...renderer, cwd: `${project}-separate`, typeProjectRoot: `${project}-separate`, env: {} }]])
+    const separate = mergePreparedTypes([
+      [
+        main,
+        {
+          ...renderer,
+          cwd: `${project}-separate`,
+          typeProjectRoot: `${project}-separate`,
+          env: {},
+        },
+      ],
+    ])
     expect(renderMatrixTypes(separate[0]!)).toContain('readonly VITE_CONTEXT: string')
   })
 
@@ -207,7 +322,9 @@ describe('matrix type generation', () => {
       cwd: project,
       scope: 'renderer',
       env: { VITE_WINDOW_TITLE: '123' },
-      envSchema: { VITE_WINDOW_TITLE: { type: 'number' } },
+      envSchema: {
+        VITE_WINDOW_TITLE: { type: 'number' },
+      },
     })
     const consumer = path.join(project, 'consumer.ts')
     await writeFile(consumer, [
@@ -235,7 +352,11 @@ describe('matrix type generation', () => {
       skipLibCheck: false,
       types: [],
       // Resolve the package's own public type entry before the build step.
-      paths: { '@xova/matrix/runtime': [fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url))] },
+      paths: {
+        '@xova/matrix/runtime': [
+          fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url)),
+        ],
+      },
     })
     expect(ts.getPreEmitDiagnostics(program).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([])
   })

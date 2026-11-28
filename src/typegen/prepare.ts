@@ -77,8 +77,12 @@ export async function findTypeHost(cwd: string, configFile?: string, signal?: Ab
     if (candidates.length > 1)
       throw new Error(`Ambiguous ${rule.name} configuration in ${cwd}: ${candidates.sort().join(', ')}. Set project.configFile to select one.`)
     const file = candidates[0]
-    if (file)
-      return { name: rule.name, configFile: path.join(cwd, file) }
+    if (file) {
+      return {
+        name: rule.name,
+        configFile: path.join(cwd, file),
+      }
+    }
   }
   return undefined
 }
@@ -86,8 +90,13 @@ export async function findTypeHost(cwd: string, configFile?: string, signal?: Ab
 /** A fresh process supplies the host's real cwd and isolates config module caches and environment. */
 export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePreparationRequest, signal?: AbortSignal, session = new ExecutionSession()): Promise<GenerateMatrixTypesOptions[] | null> {
   signal?.throwIfAborted()
-  const workerUrl = new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : '../prepare-types-worker.js', import.meta.url)
-  const workerEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key !== MATRIX_TYPE_CONTRACT_KEY).map(([key, value]) => [key, String(value)]))
+  const workerUrl = new URL(import.meta.url.endsWith('.ts')
+    ? './worker.ts'
+    : '../prepare-types-worker.js', import.meta.url)
+  const workerEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key !== MATRIX_TYPE_CONTRACT_KEY).map(([key, value]) => [
+    key,
+    String(value),
+  ]))
   let child: WorkerChannel
   let result: TypePreparationResult | undefined
   let failure: Error | undefined
@@ -108,9 +117,13 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
     finish(new TypePreparationCancelled('Type preparation terminated'))
   }
   const abort = (): void => {
-    finish(signal?.reason instanceof TypePreparationCancelled ? signal.reason : new TypePreparationCancelled('Type preparation cancelled', { cause: signal?.reason }))
+    finish(signal?.reason instanceof TypePreparationCancelled
+      ? signal.reason
+      : new TypePreparationCancelled('Type preparation cancelled', { cause: signal?.reason }))
   }
-  const running = await session.start(`host:${request.host.configFile}`, 'host', [{ path: cwd, access: 'write' }], () => {
+  const running = await session.start(`host:${request.host.configFile}`, 'host', [
+    { path: cwd, access: 'write' },
+  ], () => {
     const worker = startWorker(workerUrl, cwd, workerEnv)
     child = worker.messages
     child.on('error', error => finish(error))
@@ -190,7 +203,10 @@ export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): Gen
     for (const options of batch) {
       const output = matrixTypeOutput(options)
       const moduleId = matrixRuntimeModuleId(options.scope)
-      const identity = JSON.stringify([resolveFilesystemPath(options.cwd), moduleId])
+      const identity = JSON.stringify([
+        resolveFilesystemPath(options.cwd),
+        moduleId,
+      ])
       if (seen.has(identity))
         throw new Error(`Duplicate Matrix scope ${moduleId} in ${options.cwd}; give each build context a distinct scope.`)
       seen.add(identity)
@@ -209,19 +225,28 @@ export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): Gen
       signatures.set(output, signature)
       const keys = new Set(Object.keys(options.env).filter(key => !options.optionalEnvKeys?.includes(key)))
       const required = requiredKeys.get(output)
-      requiredKeys.set(output, required ? new Set([...required].filter(key => keys.has(key))) : keys)
+      requiredKeys.set(output, required
+        ? new Set([...required].filter(key => keys.has(key)))
+        : keys)
       const previous = merged.get(output)
-      merged.set(output, { ...options, env: matrixTypeEnvKeys(previous?.env, options.env) })
+      merged.set(output, {
+        ...options,
+        env: matrixTypeEnvKeys(previous?.env, options.env),
+      })
     }
   }
-  const options: GenerateMatrixTypesOptions[] = [...merged.entries()].map(([output, declaration]) => ({
+  const options: GenerateMatrixTypesOptions[] = [
+    ...merged.entries(),
+  ].map(([output, declaration]) => ({
     ...declaration,
     optionalEnvKeys: Object.keys(declaration.env).filter(key => !requiredKeys.get(output)!.has(key)).sort(),
   }))
   // ImportMetaEnv is global even when virtual MatrixConfig modules are scoped.
   // Agree on each raw key's presence across all collected scopes, without
   // widening any scope's own config fields or their parsed schema types.
-  const projectRoots = [...new Set(batches.flat().map(declaration => resolveFilesystemPath(declaration.typeProjectRoot ?? declaration.cwd)))].sort((a, b) => a.length - b.length)
+  const projectRoots = [
+    ...new Set(batches.flat().map(declaration => resolveFilesystemPath(declaration.typeProjectRoot ?? declaration.cwd))),
+  ].sort((a, b) => a.length - b.length)
   // Collection expands overlapping project aliases; their declarations may
   // coexist too. Use the outermost collected owner, not the nested host cwd.
   const globalRoot = (declaration: GenerateMatrixTypesOptions): string => {
@@ -236,8 +261,13 @@ export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): Gen
     const required = new Set(properties.filter(property => !property.optional).map(property => property.key))
     const previous = globals.get(project)
     globals.set(project, {
-      keys: new Set([...previous?.keys ?? [], ...keys]),
-      required: previous ? new Set([...previous.required].filter(key => required.has(key))) : required,
+      keys: new Set([
+        ...previous?.keys ?? [],
+        ...keys,
+      ]),
+      required: previous
+        ? new Set([...previous.required].filter(key => required.has(key)))
+        : required,
     })
   }
   for (const declaration of options) {

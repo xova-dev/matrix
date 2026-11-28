@@ -8,10 +8,16 @@ describe('process ownership', () => {
       release = resolve
     })
     const denied = new Error('Access denied')
-    const first = { result: Promise.resolve(), dispose: async () => {
-      throw denied
-    } }
-    const second = { result: Promise.resolve(), dispose: () => draining }
+    const first = {
+      result: Promise.resolve(),
+      dispose: async () => {
+        throw denied
+      },
+    }
+    const second = {
+      result: Promise.resolve(),
+      dispose: () => draining,
+    }
     let completed = false
     const outcome = disposeProcesses([first, second]).catch(error => error).finally(() => {
       completed = true

@@ -49,7 +49,9 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         await run(preparation)
         signal.throwIfAborted()
       }
-      const selectedPreparation = task ? plan.preparations?.find(step => step.beforeTask === task.id) : undefined
+      const selectedPreparation = task
+        ? plan.preparations?.find(step => step.beforeTask === task.id)
+        : undefined
       if (task && !affected.size) {
         await activate(selectedPreparation)
       }
@@ -83,7 +85,12 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
           }
         }
         // Native projects still have a preparation lifecycle, but never join type ownership.
-        const visited = new Set([...affected, ...(!task ? selected : [])])
+        const visited = new Set([
+          ...affected,
+          ...(!task
+            ? selected
+            : []),
+        ])
         const batches: TypeBatch[] = []
         const contract: PreparedTypeContract = { strict: false, declarations: [] }
         const serializedSchema = serializeEnvSchema(loaded.config.envSchema)
@@ -114,7 +121,13 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                   if (project.typegen === false)
                     continue
                   const host = await findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
-                  const generic = [{ cwd: root, env: matrixTypeEnvKeys(env), envSchema }]
+                  const generic = [
+                    {
+                      cwd: root,
+                      env: matrixTypeEnvKeys(env),
+                      envSchema,
+                    },
+                  ]
                   let declarations: TypeBatch['declarations'] = generic
                   let publish = !automatic
                   if (host) {
@@ -123,7 +136,9 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                     const resolved = await resolveHostTypes(await resolveExistingPath(root), { ...env, [MATRIX_ENV_SCHEMA_KEY]: serializedSchema }, {
                       host,
                       mode: loaded.envName,
-                      command: targetName === 'dev' ? 'serve' : 'build',
+                      command: targetName === 'dev'
+                        ? 'serve'
+                        : 'build',
                       nodeEnv: String(env.NODE_ENV),
                       automatic,
                     }, signal, session)
@@ -135,7 +150,13 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                     declarations = resolved ?? generic
                     publish ||= resolved !== null
                   }
-                  batches.push({ project: projectName, root, task: id, declarations, publish })
+                  batches.push({
+                    project: projectName,
+                    root,
+                    task: id,
+                    declarations,
+                    publish,
+                  })
                 }
                 catch (error) {
                   signal.throwIfAborted()
@@ -150,7 +171,9 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         if (batches.length) {
           await session.use('types', batches.map(batch => ({ path: batch.root, access: 'write' })), () => generateProjectTypes(batches, {
             signal,
-            ...(onOutput ? { onOutput } : {}),
+            ...(onOutput
+              ? { onOutput }
+              : {}),
             onDeclaration: declaration => contract.declarations.push(preparedTypeDeclaration(declaration)),
           }), signal)
         }

@@ -22,5 +22,11 @@ export async function reportRuntime(window: BrowserWindow, output: string, main:
   assert.equal(runtime.config.apiBase, metadata.apiBase)
   assert.equal(runtime.config.productLabel, metadata.label)
   assert.equal(runtime.nodeEnv, packaged ? 'production' : 'development')
-  writeFileSync(output, JSON.stringify({ metadata, runtime, main, preload, packaged }))
+  writeFileSync(output, JSON.stringify({
+    metadata,
+    runtime,
+    main,
+    preload,
+    packaged,
+  }))
 }

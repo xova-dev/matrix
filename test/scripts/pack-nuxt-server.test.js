@@ -10,7 +10,13 @@ import { createPackageTimings } from '../../scripts/pack-timings.mjs'
 import { temporaryDirectory } from '../helpers/temporary-directory.js'
 
 const processes = []
-const deadlines = { startup: 3000, verification: 2000, request: 200, shutdown: 2000, cleanup: 2000 }
+const deadlines = {
+  startup: 3000,
+  verification: 2000,
+  request: 200,
+  shutdown: 2000,
+  cleanup: 2000,
+}
 const fixture = `
   import { spawn } from 'node:child_process'
   import { writeFileSync } from 'node:fs'
@@ -80,7 +86,11 @@ afterEach(async () => {
 
 function startProcess(...args) {
   const child = execa(...args)
-  const owned = { child, completion: child.catch(error => error), closed: false }
+  const owned = {
+    child,
+    completion: child.catch(error => error),
+    closed: false,
+  }
   void owned.completion.then(() => owned.closed = true)
   processes.push(owned)
   return child
@@ -95,7 +105,11 @@ async function service(mode = 'normal', verify = async () => {}, limits = deadli
     cwd,
     label: 'fixture service',
     env: { SERVICE_MODE: mode },
-    timing: { timings: createPackageTimings(), consumer: 'fixture', phase: 'service' },
+    timing: {
+      timings: createPackageTimings(),
+      consumer: 'fixture',
+      phase: 'service',
+    },
   }, verify, limits, startProcess)
   return { cwd, messages, operation }
 }
@@ -141,7 +155,9 @@ it.each(['/headers', '/body'])('bounds request and body waits at %s and does not
   })
   const started = performance.now()
   const error = await operation.catch(error => error)
-  const failures = error instanceof AggregateError ? error.errors : [error]
+  const failures = error instanceof AggregateError
+    ? error.errors
+    : [error]
   expect(failures.some(error => error.message.includes(`HTTP ${resource}`) && error.message.includes('request/body deadline'))).toBe(true)
   if (process.platform !== 'win32')
     expect(failures.some(error => error.message.includes('shutdown timed out'))).toBe(true)

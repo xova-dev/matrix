@@ -104,7 +104,12 @@ describe('test resource ownership', () => {
     expect((await outcome).errors).toEqual([first, second])
   })
 
-  it.for(['timeout', 'cleanup failure', 'outer cancellation', 'early cancellation'])('owns the isolated runner through %s', { timeout: processTestTimeout }, async (failure, ctx) => {
+  it.for([
+    'timeout',
+    'cleanup failure',
+    'outer cancellation',
+    'early cancellation',
+  ])('owns the isolated runner through %s', { timeout: processTestTimeout }, async (failure, ctx) => {
     const cancellation = new AbortController()
     const resources = await testResources(AbortSignal.any([ctx.signal, cancellation.signal]), 'matrix-timeout-runner-')
     const { root } = resources
@@ -158,8 +163,18 @@ describe('test resource ownership', () => {
     `)
     const child = await resources.acquire(() => startProcess({
       file: process.execPath,
-      args: [fileURLToPath(new URL('../../node_modules/vitest/vitest.mjs', import.meta.url)), 'run', '--config', 'vitest.config.mjs'],
-    }, root, { ...process.env, TMPDIR: temporaryRoot, TEMP: temporaryRoot, TMP: temporaryRoot }, 'ignore'), async (child) => {
+      args: [
+        fileURLToPath(new URL('../../node_modules/vitest/vitest.mjs', import.meta.url)),
+        'run',
+        '--config',
+        'vitest.config.mjs',
+      ],
+    }, root, {
+      ...process.env,
+      TMPDIR: temporaryRoot,
+      TEMP: temporaryRoot,
+      TMP: temporaryRoot,
+    }, 'ignore'), async (child) => {
       await child.dispose()
       await rm(temporaryRoot, { recursive: true, force: true })
     })

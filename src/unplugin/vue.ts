@@ -13,8 +13,18 @@ export function isVueScriptRequest(id: string): boolean {
   // Do not treat styles, templates, raw/url resources or arbitrary custom
   // queries as executable scripts just because their path ends in .vue.
   for (const key of params.keys()) {
-    if (!['vue', 'type', 'setup', 'src', 'lang.js', 'lang.jsx', 'lang.ts', 'lang.tsx'].includes(key))
+    if (![
+      'vue',
+      'type',
+      'setup',
+      'src',
+      'lang.js',
+      'lang.jsx',
+      'lang.ts',
+      'lang.tsx',
+    ].includes(key)) {
       return false
+    }
   }
   return filename!.endsWith('.vue') || (params.get('src') === 'true' && /\.[cm]?[jt]sx?$/.test(filename!))
 }

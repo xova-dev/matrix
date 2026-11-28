@@ -31,7 +31,14 @@ function matrixPlugin(): Plugin {
   return MatrixUnplugin.esbuild({ types: false })
 }
 
-it.each(['none', 'base64', 'percent', 'external', 'trailing-text', 'ambiguous'])('preserves original locations and content with %s input map', async (encoding) => {
+it.each([
+  'none',
+  'base64',
+  'percent',
+  'external',
+  'trailing-text',
+  'ambiguous',
+])('preserves original locations and content with %s input map', async (encoding) => {
   const source = [
     'import { matrix } from "virtual:matrix/runtime";',
     'if (matrix',
@@ -40,13 +47,22 @@ it.each(['none', 'base64', 'percent', 'external', 'trailing-text', 'ambiguous'])
     'throw new Error("MAP_SENTINEL");',
   ].join('\n')
   const generated = new MagicString(source).prepend('// upstream generated\n// upstream generated\n')
-  const map = JSON.stringify({ ...JSON.parse(generated.generateMap({ source: 'original.ts', includeContent: true, hires: true }).toString()), sourceRoot: './sources/' })
+  const map = JSON.stringify({
+    ...JSON.parse(generated.generateMap({ source: 'original.ts', includeContent: true, hires: true }).toString()),
+    sourceRoot: './sources/',
+  })
   const directive = ['base64', 'trailing-text', 'ambiguous'].includes(encoding)
-    ? `//#${encoding === 'ambiguous' ? '  ' : ' '}sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(map).toString('base64')}${encoding === 'trailing-text' ? ' trailing text' : ''}`
+    ? `//#${encoding === 'ambiguous'
+      ? '  '
+      : ' '}sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(map).toString('base64')}${encoding === 'trailing-text'
+      ? ' trailing text'
+      : ''}`
     : encoding === 'external'
       ? '//# sourceMappingURL=entry.js.map'
       : `/*# sourceMappingURL=data:application/json,${encodeURIComponent(map)} */`
-  const input = encoding === 'none' ? source : `${generated}\n${directive}`
+  const input = encoding === 'none'
+    ? source
+    : `${generated}\n${directive}`
   const { root, entry } = await fixture(input)
   if (encoding === 'external' || encoding === 'ambiguous') {
     // External maps stay with esbuild's loader; no static-inlining guarantee.
@@ -54,21 +70,40 @@ it.each(['none', 'base64', 'percent', 'external', 'trailing-text', 'ambiguous'])
     await writeFile(path.join(root, 'missing-dev-only.js'), 'globalThis.devOnly = true;')
   }
   const outfile = path.join(root, 'out/bundle.cjs')
-  await build({ entryPoints: [entry], outfile, bundle: true, platform: 'node', format: 'cjs', sourcemap: true, logLevel: 'silent', plugins: [matrixPlugin()] })
+  await build({
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    sourcemap: true,
+    logLevel: 'silent',
+    plugins: [
+      matrixPlugin(),
+    ],
+  })
   const executed = spawnSync(process.execPath, ['--enable-source-maps', outfile], { encoding: 'utf8' })
   expect(executed.status).toBe(1)
   expect(executed.stderr).toContain('MAP_SENTINEL')
-  const originalFile = ['none', 'ambiguous'].includes(encoding) ? entry : path.join(root, 'sources/original.ts')
+  const originalFile = ['none', 'ambiguous'].includes(encoding)
+    ? entry
+    : path.join(root, 'sources/original.ts')
   // Node renders filesystem stack frames using the host's native separators.
-  expect(executed.stderr).toContain(`${normalizeNativePath(originalFile)}:${encoding === 'ambiguous' ? 7 : 5}:`)
+  expect(executed.stderr).toContain(`${normalizeNativePath(originalFile)}:${encoding === 'ambiguous'
+    ? 7
+    : 5}:`)
   const outputMap = JSON.parse(await readFile(`${outfile}.map`, 'utf8'))
-  expect(outputMap.sourcesContent).toContain(encoding === 'ambiguous' ? input : source)
+  expect(outputMap.sourcesContent).toContain(encoding === 'ambiguous'
+    ? input
+    : source)
 })
 
 it.each(['jsx', 'tsx'] as const)('preserves upstream maps when .js uses the %s loader', async (loader) => {
   const source = [
     'import { matrix } from "virtual:matrix/runtime";',
-    loader === 'tsx' ? 'const h = (): null => null;' : 'const h = () => null;',
+    loader === 'tsx'
+      ? 'const h = (): null => null;'
+      : 'const h = () => null;',
     'globalThis.element = <div />;',
     'if (matrix.isDevelopment) import("./missing-dev-only.js");',
     'globalThis.result = matrix.isProduction;',
@@ -88,7 +123,9 @@ it.each(['jsx', 'tsx'] as const)('preserves upstream maps when .js uses the %s l
     jsxFactory: 'h',
     sourcemap: true,
     logLevel: 'silent',
-    plugins: [matrixPlugin()],
+    plugins: [
+      matrixPlugin(),
+    ],
   })
   const executed = spawnSync(process.execPath, ['--enable-source-maps', outfile], { encoding: 'utf8' })
   expect(executed.status).toBe(1)
@@ -117,10 +154,19 @@ it('preserves a preceding source loader while optimizing files it does not own',
     },
   }
   const matrix = matrixPlugin()
-  const built = await build({ entryPoints: [entry], bundle: true, write: false, logLevel: 'silent', plugins: [owner, matrix] })
+  const built = await build({
+    entryPoints: [entry],
+    bundle: true,
+    write: false,
+    logLevel: 'silent',
+    plugins: [owner, matrix],
+  })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)
-  expect(context.result).toEqual([true, [true, false]])
+  expect(context.result).toEqual([
+    true,
+    [true, false],
+  ])
   // Esbuild stops at the first contents result. Required source loaders must
   // precede Matrix; that file then uses the immutable virtual runtime fallback.
   expect(context.customLoaderRan).toBe(true)
@@ -134,16 +180,19 @@ it('allows a later source loader to process Matrix reads when inlining is disabl
     bundle: true,
     write: false,
     logLevel: 'silent',
-    plugins: [MatrixUnplugin.esbuild({ types: false, inline: false }), {
-      name: 'later-source-owner',
-      setup(build) {
-        build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, async args => ({
-          contents: `globalThis.customLoaderRan = true;\n${await readFile(args.path, 'utf8')}`,
-          loader: 'js',
-          resolveDir: path.dirname(args.path),
-        }))
+    plugins: [
+      MatrixUnplugin.esbuild({ types: false, inline: false }),
+      {
+        name: 'later-source-owner',
+        setup(build) {
+          build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, async args => ({
+            contents: `globalThis.customLoaderRan = true;\n${await readFile(args.path, 'utf8')}`,
+            loader: 'js',
+            resolveDir: path.dirname(args.path),
+          }))
+        },
       },
-    }],
+    ],
   })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)
@@ -163,12 +212,15 @@ it.each(['suffix', 'attributes'])('leaves %s resources to their source loader', 
     bundle: true,
     write: false,
     logLevel: 'silent',
-    plugins: [matrixPlugin(), {
-      name: 'resource-owner',
-      setup(build) {
-        build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, () => ({ contents: 'export default "owned";', loader: 'js' }))
+    plugins: [
+      matrixPlugin(),
+      {
+        name: 'resource-owner',
+        setup(build) {
+          build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, () => ({ contents: 'export default "owned";', loader: 'js' }))
+        },
       },
-    }],
+    ],
   })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)

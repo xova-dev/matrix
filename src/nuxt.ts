@@ -47,7 +47,13 @@ async function setup(options: MatrixNuxtOptions, nuxt: Nuxt): Promise<void> {
     nitroPreset = (nitro as { options: { preset?: string } }).options.preset
   })
   if (options.types !== false) {
-    const output = matrixTypeOutput({ cwd: root, ...options, ...(typeof options.types === 'object' && options.types.output ? { output: options.types.output } : {}) })
+    const output = matrixTypeOutput({
+      cwd: root,
+      ...options,
+      ...(typeof options.types === 'object' && options.types.output
+        ? { output: options.types.output }
+        : {}),
+    })
     nuxt.hook('prepare:types', ({ references }) => {
       references.push({ path: output })
     })
@@ -70,7 +76,9 @@ async function setup(options: MatrixNuxtOptions, nuxt: Nuxt): Promise<void> {
     }
     const vite = config as InlineConfig
     vite.plugins ??= []
-    vite.plugins.push(guard, ...[matrix({ ...adapterOptions, [matrixSnapshot]: sharedSnapshot })].flat())
+    vite.plugins.push(guard, ...[
+      matrix({ ...adapterOptions, [matrixSnapshot]: sharedSnapshot }),
+    ].flat())
   })
   nuxt.hook('nitro:config', (nitroConfig) => {
     // Nuxt's public types fall back to unknown when optional Nitro types are absent.
@@ -102,6 +110,8 @@ async function setup(options: MatrixNuxtOptions, nuxt: Nuxt): Promise<void> {
 const module: NuxtModule<MatrixNuxtOptions> = Object.assign(async (options: MatrixNuxtOptions, nuxt: Nuxt) => {
   const { kit } = await resolveNuxtHost(nuxt.options.rootDir)
   return kit.defineNuxtModule<MatrixNuxtOptions>({ meta, setup })(options, nuxt)
-}, { getMeta: async () => meta })
+}, {
+  getMeta: async () => meta,
+})
 
 export default module

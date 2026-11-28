@@ -13,7 +13,9 @@ if (output)
 if (process.platform === 'win32')
   app.setAppUserModelId(matrix.product.appId!)
 
-const timeout = output ? setTimeout(() => app.exit(1), 20_000) : undefined
+const timeout = output
+  ? setTimeout(() => app.exit(1), 20_000)
+  : undefined
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
     title: matrix.product.name,

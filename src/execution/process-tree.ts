@@ -43,7 +43,11 @@ async function discardExitedGroups(groups: Set<number>, signal: AbortSignal): Pr
   const { stdout } = await execa('ps', ['-A', '-o', 'pgid=,stat='], { cancelSignal: signal, timeout: 2_000 })
   const live = new Set(stdout.trim().split(String.fromCharCode(10)).flatMap((line) => {
     const [group, state] = line.trim().split(/ +/)
-    return state && !state.startsWith('Z') ? [Number(group)] : []
+    return state && !state.startsWith('Z')
+      ? [
+          Number(group),
+        ]
+      : []
   }))
   for (const pid of groups) {
     if (!live.has(pid))
@@ -103,7 +107,9 @@ async function forceStopGroups(children: Child[], groups: Set<number>): Promise<
 
 /** Children own process groups on POSIX (execa killDescendants). Keep inherited TTYs. */
 export async function stopProcessGroups(children: Child[]): Promise<void> {
-  const groups = new Set(children.flatMap(child => child.pid && exists(-child.pid) ? [child.pid] : []))
+  const groups = new Set(children.flatMap(child => child.pid && exists(-child.pid)
+    ? [child.pid]
+    : []))
   const controller = new AbortController()
   const timeout = setTimeout(() => {
     try {

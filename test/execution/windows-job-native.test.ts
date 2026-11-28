@@ -53,7 +53,16 @@ async function releaseNativeOwner(owner: Promise<unknown> & { kill: (signal: 'SI
 async function nativeOwner(resources: Awaited<ReturnType<typeof testResources>>, script: string, pidFile: string, env = {}) {
   const channel = await resources.acquire(createProcessChannel, channel => channel.close())
   const { owner } = await resources.acquire(() => ({
-    owner: execa(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, channel.name], {
+    owner: execa(powershell, [
+      '-NoLogo',
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      script,
+      channel.name,
+    ], {
       env,
       stdin: 'ignore',
       stdout: 'ignore',
@@ -95,8 +104,12 @@ describe('native fixture cleanup failures', { timeout: processTestTimeout }, () 
       expect(value).toBeGreaterThan(0)
       return value
     })
-    const killError = new Error(failure === 'assertion' ? 'Fixture assertion failed' : 'Supervisor termination denied')
-    const owner = Object.assign(failure === 'timeout' ? new Promise<void>(() => {}) : Promise.resolve(), {
+    const killError = new Error(failure === 'assertion'
+      ? 'Fixture assertion failed'
+      : 'Supervisor termination denied')
+    const owner = Object.assign(failure === 'timeout'
+      ? new Promise<void>(() => {})
+      : Promise.resolve(), {
       kill: () => {
         if (failure === 'kill')
           throw killError
@@ -182,7 +195,10 @@ describe.skipIf(process.platform !== 'win32')('native Windows job ownership', { 
     const ran = path.join(root, 'ran')
     const { child, first } = await resources.acquire(() => {
       const child = startWindowsJob(process.execPath, command('-e', `require('node:fs').writeFileSync(${JSON.stringify(ran)},'unexpected')`), root, process.env, 'ignore')
-      return { child, first: child.dispose() }
+      return {
+        child,
+        first: child.dispose(),
+      }
     }, ({ child }) => child.dispose())
     const concurrent = Array.from({ length: 8 }, () => child.dispose())
     expect(concurrent.every(disposal => disposal === first)).toBe(true)

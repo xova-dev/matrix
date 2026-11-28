@@ -53,8 +53,20 @@ export async function verifyShutdown(cli, cwd) {
   for (const name of names)
     mkdirSync(path.join(cwd, name))
   writeFileSync(path.join(cwd, 'matrix.config.json'), JSON.stringify({
-    projects: Object.fromEntries(names.map(name => [name, { root: name, targets: { dev: { command: 'node ../service.mjs', outputDir: '.' } } }])),
-    products: { app: { variants: { first: 'first', second: 'second' } } },
+    projects: Object.fromEntries(names.map(name => [
+      name,
+      {
+        root: name,
+        targets: {
+          dev: { command: 'node ../service.mjs', outputDir: '.' },
+        },
+      },
+    ])),
+    products: {
+      app: {
+        variants: { first: 'first', second: 'second' },
+      },
+    },
   }))
   writeFileSync(path.join(cwd, 'service.mjs'), [
     'import { renameSync, writeFileSync } from "node:fs";',
@@ -86,7 +98,11 @@ export async function verifyShutdown(cli, cwd) {
   process.on('SIGTERM', onSigterm)
   try {
     // Own a POSIX process group so failure cleanup includes orphaned descendants.
-    const command = spawn(process.execPath, [cli, 'dev', 'app'], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const command = spawn(process.execPath, [cli, 'dev', 'app'], {
+      cwd,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
     let output = ''
     for (const stream of [command.stdout, command.stderr]) {
       stream.on('data', (chunk) => {
@@ -120,7 +136,10 @@ export async function verifyShutdown(cli, cwd) {
     }
     const failures = []
     try {
-      await withTimeout(Promise.race([verify(), interrupted]), 10_000, 'Packaged CLI shutdown timed out')
+      await withTimeout(Promise.race([
+        verify(),
+        interrupted,
+      ]), 10_000, 'Packaged CLI shutdown timed out')
     }
     catch (error) {
       if (!interruption) {
@@ -155,7 +174,9 @@ export async function verifyShutdown(cli, cwd) {
     process.removeListener('SIGTERM', onSigterm)
   }
   if (interruption) {
-    process.exitCode = interruption === 'SIGINT' ? 130 : 143
+    process.exitCode = interruption === 'SIGINT'
+      ? 130
+      : 143
     return null
   }
   return true
@@ -239,7 +260,10 @@ export async function verifyCli(consumerRoot) {
   })
 
   // Native addons from the consumer must unload before its directory is removed.
-  execFileSync(process.execPath, [fileURLToPath(new URL('./pack-webpack.mjs', import.meta.url)), consumerRoot], {
+  execFileSync(process.execPath, [
+    fileURLToPath(new URL('./pack-webpack.mjs', import.meta.url)),
+    consumerRoot,
+  ], {
     encoding: 'utf8',
     timeout: 30_000,
   })
@@ -263,12 +287,23 @@ export async function verifyCli(consumerRoot) {
     ].join('\n'))
   }
   const cli = 'node_modules/@xova/matrix/bin/matrix.mjs'
-  const planned = JSON.parse(execFileSync(process.execPath, [cli, 'plan', 'app', '-t', 'build', '-e', 'staging'], { cwd: consumerRoot, encoding: 'utf8', timeout: 10_000 }))
+  const planned = JSON.parse(execFileSync(process.execPath, [
+    cli,
+    'plan',
+    'app',
+    '-t',
+    'build',
+    '-e',
+    'staging',
+  ], { cwd: consumerRoot, encoding: 'utf8', timeout: 10_000 }))
   if (planned.preparations?.[0]?.beforeTask !== 'app:web:build' || existsSync(path.join(consumerRoot, 'stage-root/prepared')))
     throw new Error('Packaged CLI did not plan preparation without executing it')
   if ('envSchema' in planned || planned.tasks[0].env.VITE_ENABLED !== 'false' || planned.tasks[0].env.VITE_LIMIT !== '3')
     throw new Error('Packaged plan lost defaults or exposed internal schema metadata')
-  for (const args of [['build', 'app', '-e', 'staging'], ['prepare', 'app', '-e', 'development']]) {
+  for (const args of [
+    ['build', 'app', '-e', 'staging'],
+    ['prepare', 'app', '-e', 'development'],
+  ]) {
     execFileSync(process.execPath, [cli, ...args], { cwd: consumerRoot, encoding: 'utf8', timeout: 10_000 })
   }
   if (readFileSync(path.join(consumerRoot, 'stage-root/built'), 'utf8') !== 'done'
@@ -281,14 +316,36 @@ export async function verifyCli(consumerRoot) {
   const doctorConfigPath = path.join(doctorRoot, 'matrix.config.mjs')
   const command = 'node -e "require(\'node:fs\').writeFileSync(\'executed\', \'bad\')"'
   const doctorConfig = {
-    projects: { app: { prepare: command, targets: { dev: command } } },
-    products: { app: { variants: {
-      service: 'app',
-      consumer: { project: 'app', targets: { dev: { dependsOn: ['service', { variant: 'service', condition: 'completed' }] } } },
-    } } },
+    projects: {
+      app: {
+        prepare: command,
+        targets: { dev: command },
+      },
+    },
+    products: {
+      app: {
+        variants: {
+          service: 'app',
+          consumer: {
+            project: 'app',
+            targets: {
+              dev: {
+                dependsOn: [
+                  'service',
+                  { variant: 'service', condition: 'completed' },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
   }
   writeFileSync(doctorConfigPath, `export default ${JSON.stringify(doctorConfig)}`)
-  const doctor = () => execaSync(process.execPath, [path.join(consumerRoot, cli), 'doctor'], {
+  const doctor = () => execaSync(process.execPath, [
+    path.join(consumerRoot, cli),
+    'doctor',
+  ], {
     cwd: doctorRoot,
     encoding: 'utf8',
     timeout: 10_000,
@@ -302,9 +359,18 @@ export async function verifyCli(consumerRoot) {
   writeFileSync(doctorConfigPath, `export default ${JSON.stringify({
     projects: {
       missing: { root: 'missing', targets: {} },
-      app: { prepare: command, targets: { build: { command, outputDir: '.', artifacts: {} } } },
+      app: {
+        prepare: command,
+        targets: {
+          build: { command, outputDir: '.', artifacts: {} },
+        },
+      },
     },
-    products: { app: { variants: { desktop: 'app' } } },
+    products: {
+      app: {
+        variants: { desktop: 'app' },
+      },
+    },
   })}`)
   const errorResult = doctor()
   const errorOutput = errorResult.stdout + errorResult.stderr
@@ -314,8 +380,18 @@ export async function verifyCli(consumerRoot) {
     throw new Error('Packaged doctor executed commands or wrote workspace files')
 
   writeFileSync(doctorConfigPath, `export default ${JSON.stringify({
-    projects: { app: { configFile: 'missing/vite.config.ts', prepare: command, targets: { build: command } } },
-    products: { app: { variants: { web: 'app' } } },
+    projects: {
+      app: {
+        configFile: 'missing/vite.config.ts',
+        prepare: command,
+        targets: { build: command },
+      },
+    },
+    products: {
+      app: {
+        variants: { web: 'app' },
+      },
+    },
   })}`)
   const missingHostResult = doctor()
   const missingHostOutput = missingHostResult.stdout + missingHostResult.stderr

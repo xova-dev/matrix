@@ -72,7 +72,11 @@ export function inlineMatrixReads(code: string, id: string, runtimeId: string, r
   // Parsing is a final safety check, not a substitute for the adapter's module
   // eligibility checks. Unsupported syntax stays with the host.
   const parsed = parseSync(filename, code, {
-    lang: lang ?? (/\.tsx$/.test(filename) ? 'tsx' : /\.[cm]?ts$/.test(filename) ? 'ts' : 'jsx'),
+    lang: lang ?? (/\.tsx$/.test(filename)
+      ? 'tsx'
+      : /\.[cm]?ts$/.test(filename)
+        ? 'ts'
+        : 'jsx'),
     preserveParens: false,
   })
   if (parsed.errors.length)
@@ -99,11 +103,15 @@ export function inlineMatrixReads(code: string, id: string, runtimeId: string, r
               : undefined)
           root = unwrapReceiver(root.object)
         }
-        const binding = root.type === 'Identifier' ? scopeTracker.getDeclaration(root.name) : undefined
+        const binding = root.type === 'Identifier'
+          ? scopeTracker.getDeclaration(root.name)
+          : undefined
         if (binding?.type === 'Import'
           && binding.importNode.source.value === runtimeId
           && binding.node.type === 'ImportSpecifier'
-          && (binding.node.imported.type === 'Identifier' ? binding.node.imported.name : binding.node.imported.value) === 'matrix') {
+          && (binding.node.imported.type === 'Identifier'
+            ? binding.node.imported.name
+            : binding.node.imported.value) === 'matrix') {
           if (isWrite(node, ancestors))
             throw new Error(`Matrix snapshot is read-only: cannot write to ${runtimeId} in ${id}`)
           let value: unknown = runtime
@@ -116,7 +124,9 @@ export function inlineMatrixReads(code: string, id: string, runtimeId: string, r
           }
           if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') {
             // Parentheses also make numeric receiver expressions syntactically safe.
-            output.overwrite(node.start, node.end, `(${Object.is(value, -0) ? '-0' : JSON.stringify(value)})`)
+            output.overwrite(node.start, node.end, `(${Object.is(value, -0)
+              ? '-0'
+              : JSON.stringify(value)})`)
             this.skip()
           }
         }
@@ -129,5 +139,9 @@ export function inlineMatrixReads(code: string, id: string, runtimeId: string, r
   })
   if (!output.hasChanged())
     return
-  return { code: output.toString(), map: output.generateMap({ source: id, includeContent: true, hires: true }), comments: parsed.comments }
+  return {
+    code: output.toString(),
+    map: output.generateMap({ source: id, includeContent: true, hires: true }),
+    comments: parsed.comments,
+  }
 }

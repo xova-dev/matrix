@@ -34,5 +34,7 @@ export function readPackageVersion(projectRoot: string, required: boolean): stri
     return undefined
   if (version === undefined)
     throw new Error(`Package version is required for artifact output: ${packagePath}`)
-  return validateReleaseVersion(typeof version === 'string' ? version.trim() : version, `${packagePath} version`)
+  return validateReleaseVersion(typeof version === 'string'
+    ? version.trim()
+    : version, `${packagePath} version`)
 }

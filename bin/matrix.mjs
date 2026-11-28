@@ -25,7 +25,9 @@ async function main() {
     await runCli()
   }
   catch (error) {
-    consola.error(error instanceof Error ? error.message : error)
+    consola.error(error instanceof Error
+      ? error.message
+      : error)
     process.exitCode = 1
   }
   finally {

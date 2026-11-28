@@ -23,7 +23,10 @@ export default defineMatrixConfig({
     web: {
       root: './apps/web',
       targets: {
-        dev: { command: 'pnpm dev', readyWhen: { type: 'port', port: 5173 } },
+        dev: {
+          command: 'pnpm dev',
+          readyWhen: { type: 'port', port: 5173 }
+        },
         build: 'pnpm build',
       },
     },
@@ -39,8 +42,16 @@ export default defineMatrixConfig({
         desktop: {
           project: 'desktop',
           targets: {
-            dev: { dependsOn: [{ variant: 'web', condition: 'ready' }] },
-            build: { dependsOn: [{ variant: 'web', condition: 'completed' }] },
+            dev: {
+              dependsOn: [
+                { variant: 'web', condition: 'ready' }
+              ]
+            },
+            build: {
+              dependsOn: [
+                { variant: 'web', condition: 'completed' }
+              ]
+            },
           },
         },
       },

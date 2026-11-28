@@ -41,10 +41,28 @@ async function workspace(directory?: string): Promise<string> {
   await symlink(fileURLToPath(new URL('../../node_modules', import.meta.url)), path.join(cwd, 'node_modules'), 'junction')
   await writeFile(path.join(cwd, 'package.json'), '{"type":"module","version":"1.0.0"}')
   await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
-    projects: { web: { prepare: ['node prepare.mjs', 'node verify.mjs prepare'], targets: { build: ['node verify.mjs target', 'node build.mjs'], dev: 'node service.mjs' } } },
+    projects: {
+      web: {
+        prepare: ['node prepare.mjs', 'node verify.mjs prepare'],
+        targets: {
+          build: ['node verify.mjs target', 'node build.mjs'],
+          dev: 'node service.mjs',
+        },
+      },
+    },
     products: {
-      alpha: { appId: 'app.alpha', version: '2.0.0', env: { VITE_ALPHA: 'alpha' }, variants: { web: 'web' } },
-      beta: { appId: 'app.beta', version: '3.0.0', env: { VITE_BETA: 'beta' }, variants: { web: 'web' } },
+      alpha: {
+        appId: 'app.alpha',
+        version: '2.0.0',
+        env: { VITE_ALPHA: 'alpha' },
+        variants: { web: 'web' },
+      },
+      beta: {
+        appId: 'app.beta',
+        version: '3.0.0',
+        env: { VITE_BETA: 'beta' },
+        variants: { web: 'web' },
+      },
     },
   })}`)
   await writeFile(path.join(cwd, 'context.mjs'), `
@@ -109,7 +127,12 @@ function isolated(cwd: string, args: string[], observeContention = false) {
   `
   // Callers acquire this subprocess through testResources before it can start;
   // in-process CLI execution and isolated-process ownership stay separate.
-  return execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', loader], { cwd, timeout: 90_000 })
+  return execute(process.execPath, [
+    '--experimental-transform-types',
+    '--input-type=module',
+    '-e',
+    loader,
+  ], { cwd, timeout: 90_000 })
 }
 
 async function nativeWorkspace(config: object, directory?: string): Promise<string> {
@@ -125,8 +148,18 @@ async function nativeWorkspace(config: object, directory?: string): Promise<stri
 describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () => {
   it('keeps explicit native preparation contexts stable when preparation changes the package version', async () => {
     const cwd = await nativeWorkspace({
-      projects: { app: { typegen: false, prepare: 'node prepare.mjs', targets: { build: 'node -e "0"' } } },
-      products: { app: { variants: { web: 'app' } } },
+      projects: {
+        app: {
+          typegen: false,
+          prepare: 'node prepare.mjs',
+          targets: { build: 'node -e "0"' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     })
     await writeFile(path.join(cwd, 'prepare.mjs'), `
       import { appendFileSync, writeFileSync } from 'node:fs';
@@ -144,12 +177,21 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     const cwd = await workspace()
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       projects: {
-        app: { prepare: 'node mutate.mjs', targets: { build: 'node record.mjs target' } },
-        shared: { targets: { build: 'node record.mjs target' } },
+        app: {
+          prepare: 'node mutate.mjs',
+          targets: { build: 'node record.mjs target' },
+        },
+        shared: {
+          targets: { build: 'node record.mjs target' },
+        },
       },
       products: {
-        alpha: { variants: { first: 'app', second: 'shared' } },
-        beta: { variants: { other: 'shared' } },
+        alpha: {
+          variants: { first: 'app', second: 'shared' },
+        },
+        beta: {
+          variants: { other: 'shared' },
+        },
       },
     })}`)
     await writeFile(path.join(cwd, 'record.mjs'), `
@@ -175,10 +217,24 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
   it.each(['prepare', 'build'])('does not surface an unused context snapshot error during native %s', async (command) => {
     const cwd = await nativeWorkspace({
       projects: {
-        app: { typegen: false, prepare: 'node record.mjs', targets: { build: 'node record.mjs' } },
-        unused: { root: 'unused', targets: { build: 'node -e "0"' } },
+        app: {
+          typegen: false,
+          prepare: 'node record.mjs',
+          targets: { build: 'node record.mjs' },
+        },
+        unused: {
+          root: 'unused',
+          targets: { build: 'node -e "0"' },
+        },
       },
-      products: { app: { variants: { web: 'app' } }, unused: { variants: { web: 'unused' } } },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+        unused: {
+          variants: { web: 'unused' },
+        },
+      },
     })
     await mkdir(path.join(cwd, 'unused'))
     await writeFile(path.join(cwd, 'unused/package.json'), '{ invalid package JSON')
@@ -189,15 +245,29 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
 
   it.skipIf(process.platform !== 'win32').each([false, true])('retains Windows ownership after root and intermediate exit (detached descendant: %s)', async (detached) => {
     const cwd = await nativeWorkspace({
-      projects: { web: {
-        typegen: false,
-        prepare: 'node setup.mjs',
-        targets: {
-          dev: 'node parent.mjs',
-          build: { command: 'node build.mjs', dependsOn: [{ variant: 'web', target: 'dev', condition: 'completed' }] },
+      projects: {
+        web: {
+          typegen: false,
+          prepare: 'node setup.mjs',
+          targets: {
+            dev: 'node parent.mjs',
+            build: {
+              command: 'node build.mjs',
+              dependsOn: [
+                { variant: 'web', target: 'dev', condition: 'completed' },
+              ],
+            },
+          },
         },
-      } },
-      products: { alpha: { variants: { web: 'web' } }, beta: { variants: { web: 'web' } } },
+      },
+      products: {
+        alpha: {
+          variants: { web: 'web' },
+        },
+        beta: {
+          variants: { web: 'web' },
+        },
+      },
     })
     await writeFile(path.join(cwd, 'setup.mjs'), `
       import assert from 'node:assert/strict';
@@ -240,8 +310,17 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
   it.skipIf(process.platform !== 'win32')('drains the Windows job after the CLI coordinator is killed', async (ctx) => {
     const resources = await testResources(ctx.signal, 'matrix-native-owner-death-')
     const cwd = await nativeWorkspace({
-      projects: { web: { typegen: false, targets: { build: 'node service.mjs' } } },
-      products: { app: { variants: { web: 'web' } } },
+      projects: {
+        web: {
+          typegen: false,
+          targets: { build: 'node service.mjs' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'web' },
+        },
+      },
     }, resources.root)
     await writeFile(path.join(cwd, 'service.mjs'), `
       import { spawn } from 'node:child_process';
@@ -277,15 +356,26 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
 
   it('releases a completed service before preparing a dependent in the same directory', async () => {
     const cwd = await nativeWorkspace({
-      projects: { web: {
-        typegen: false,
-        prepare: 'node setup.mjs',
-        targets: {
-          dev: 'node -e "0"',
-          build: { command: 'node build.mjs', dependsOn: [{ variant: 'web', target: 'dev', condition: 'completed' }] },
+      projects: {
+        web: {
+          typegen: false,
+          prepare: 'node setup.mjs',
+          targets: {
+            dev: 'node -e "0"',
+            build: {
+              command: 'node build.mjs',
+              dependsOn: [
+                { variant: 'web', target: 'dev', condition: 'completed' },
+              ],
+            },
+          },
         },
-      } },
-      products: { app: { variants: { web: 'web' } } },
+      },
+      products: {
+        app: {
+          variants: { web: 'web' },
+        },
+      },
     })
     await writeFile(path.join(cwd, 'setup.mjs'), '')
     await writeFile(path.join(cwd, 'build.mjs'), 'import { writeFileSync } from "node:fs"; writeFileSync("built", "yes")')
@@ -296,10 +386,20 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
   it.each(['test', 'build'])('does not resolve unrelated type owners for a native %s target with automatic discovery', async (target) => {
     const cwd = await nativeWorkspace({
       projects: {
-        app: { root: 'app', targets: { [target]: 'node test.mjs' } },
-        unused: { root: 'broken', targets: { build: 'node -e "0"' } },
+        app: {
+          root: 'app',
+          targets: { [target]: 'node test.mjs' },
+        },
+        unused: {
+          root: 'broken',
+          targets: { build: 'node -e "0"' },
+        },
       },
-      products: { app: { variants: { web: 'app' } } },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     })
     await mkdir(path.join(cwd, 'app'))
     await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
@@ -317,9 +417,19 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
           prepare: ['node setup.mjs', 'node verify.mjs'],
           targets: { dev: 'node target.mjs', build: 'node target.mjs' },
         },
-        unused: { root: 'broken', targets: { build: 'node -e "0"' } },
+        unused: {
+          root: 'broken',
+          targets: { build: 'node -e "0"' },
+        },
       },
-      products: { alpha: { variants: { web: 'app' } }, beta: { variants: { web: 'app' } } },
+      products: {
+        alpha: {
+          variants: { web: 'app' },
+        },
+        beta: {
+          variants: { web: 'app' },
+        },
+      },
     })
     await mkdir(path.join(cwd, 'app'))
     await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
@@ -352,10 +462,21 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
   it('stops explicit native preparation on failure without advancing its array or context', async () => {
     const cwd = await nativeWorkspace({
       projects: {
-        app: { typegen: false, prepare: ['node fail.mjs', 'node next.mjs'], targets: { build: 'node next.mjs' } },
-        unused: { root: 'broken', targets: { build: 'node -e "0"' } },
+        app: {
+          typegen: false,
+          prepare: ['node fail.mjs', 'node next.mjs'],
+          targets: { build: 'node next.mjs' },
+        },
+        unused: {
+          root: 'broken',
+          targets: { build: 'node -e "0"' },
+        },
       },
-      products: { app: { variants: { web: 'app' } } },
+      products: {
+        app: {
+          variants: { web: 'app' },
+        },
+      },
     })
     await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
     await writeFile(path.join(cwd, 'fail.mjs'), `
@@ -371,15 +492,26 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
 
   it.skipIf(process.platform === 'win32').each([false, true])('drains surviving descendants before releasing a completed service directory (cancel: %s)', async (cancelDuringCleanup) => {
     const cwd = await nativeWorkspace({
-      projects: { web: {
-        typegen: false,
-        prepare: 'node setup.mjs',
-        targets: {
-          dev: 'node service.mjs',
-          build: { command: 'node -e "0"', dependsOn: [{ variant: 'web', target: 'dev', condition: 'completed' }] },
+      projects: {
+        web: {
+          typegen: false,
+          prepare: 'node setup.mjs',
+          targets: {
+            dev: 'node service.mjs',
+            build: {
+              command: 'node -e "0"',
+              dependsOn: [
+                { variant: 'web', target: 'dev', condition: 'completed' },
+              ],
+            },
+          },
         },
-      } },
-      products: { app: { variants: { web: 'web' } } },
+      },
+      products: {
+        app: {
+          variants: { web: 'web' },
+        },
+      },
     })
     await writeFile(path.join(cwd, 'setup.mjs'), `
       import { readFileSync } from 'node:fs';
@@ -426,26 +558,69 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     expect(await readFile(path.join(cwd, 'descendant-stopped'), 'utf8')).toBe('yes')
   })
 
-  it.each(['cleanup', 'delivery', 'unclean', 'target'] as const)('protects a live service from another project artifact %s', async (operation) => {
+  it.each([
+    'cleanup',
+    'delivery',
+    'unclean',
+    'target',
+  ] as const)('protects a live service from another project artifact %s', async (operation) => {
     const server = net.createServer()
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const port = (server.address() as net.AddressInfo).port
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await new Promise<void>((resolve, reject) => server.close(error => error
+      ? reject(error)
+      : resolve()))
     const cwd = await nativeWorkspace({
-      artifacts: { root: operation === 'delivery' ? 'live' : 'artifacts' },
-      projects: {
-        live: { root: operation === 'delivery' ? 'live/app/development' : 'live', typegen: false, targets: { dev: { command: 'node service.mjs', readyWhen: { type: 'port', port } } } },
-        builder: { root: 'builder', typegen: false, targets: { build: {
-          command: 'node build.mjs',
-          outputDir: operation !== 'delivery' ? '../live' : 'dist',
-          ...(operation === 'target' ? {} : { artifacts: { mode: 'archive', clean: operation !== 'unclean' } }),
-          dependsOn: [{ variant: 'live', target: 'dev', condition: 'ready' }],
-        } } },
+      artifacts: {
+        root: operation === 'delivery'
+          ? 'live'
+          : 'artifacts',
       },
-      products: { app: { version: '1.0.0', variants: { builder: 'builder', live: 'live' } } },
+      projects: {
+        live: {
+          root: operation === 'delivery'
+            ? 'live/app/development'
+            : 'live',
+          typegen: false,
+          targets: {
+            dev: {
+              command: 'node service.mjs',
+              readyWhen: { type: 'port', port },
+            },
+          },
+        },
+        builder: {
+          root: 'builder',
+          typegen: false,
+          targets: {
+            build: {
+              command: 'node build.mjs',
+              outputDir: operation !== 'delivery'
+                ? '../live'
+                : 'dist',
+              ...(operation === 'target'
+                ? {}
+                : {
+                    artifacts: { mode: 'archive', clean: operation !== 'unclean' },
+                  }),
+              dependsOn: [
+                { variant: 'live', target: 'dev', condition: 'ready' },
+              ],
+            },
+          },
+        },
+      },
+      products: {
+        app: {
+          version: '1.0.0',
+          variants: { builder: 'builder', live: 'live' },
+        },
+      },
     })
-    const live = path.join(cwd, operation === 'delivery' ? 'live/app/development' : 'live')
+    const live = path.join(cwd, operation === 'delivery'
+      ? 'live/app/development'
+      : 'live')
     await mkdir(live, { recursive: true })
     await mkdir(path.join(cwd, 'builder'))
     await writeFile(path.join(live, 'sentinel'), 'keep')
@@ -453,7 +628,14 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     await writeFile(path.join(cwd, 'builder/build.mjs'), operation === 'delivery'
       ? 'import { writeFileSync } from "node:fs"; writeFileSync("dist/built", "yes")'
       : 'import { writeFileSync } from "node:fs"; writeFileSync("../live/sentinel", "overwritten"); writeFileSync("started", "yes")')
-    await expect(runCli(['build', 'app', '--variant', 'builder', '--env', 'development'])).rejects.toThrow('Use isolated project roots')
+    await expect(runCli([
+      'build',
+      'app',
+      '--variant',
+      'builder',
+      '--env',
+      'development',
+    ])).rejects.toThrow('Use isolated project roots')
     expect(await readFile(path.join(live, 'sentinel'), 'utf8')).toBe('keep')
     if (operation !== 'delivery')
       await expect(access(path.join(cwd, 'builder/started'))).rejects.toThrow()
@@ -479,8 +661,12 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
       if (process.env.MATRIX_PRODUCT_KEY === 'alpha' && process.env.MATRIX_TARGET === 'dev') {
         spawn(process.execPath, ['watcher.mjs'], { stdio: 'ignore' }).unref();
         while (!existsSync('watcher-ready')) await setTimeout(10);
-        ${outcome === 'cancel' ? 'await new Promise(() => {});' : ''}
-        ${outcome === 'failure' ? 'throw new Error("host failure");' : ''}
+        ${outcome === 'cancel'
+          ? 'await new Promise(() => {});'
+          : ''}
+        ${outcome === 'failure'
+          ? 'throw new Error("host failure");'
+          : ''}
       }
       export default {};
     `)
@@ -521,8 +707,21 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
   it.skipIf(process.platform === 'win32')('refuses to reclaim a dead CLI lock while its target can still consume product inputs', async (ctx) => {
     const resources = await testResources(ctx.signal, 'matrix-dead-cli-')
     const cwd = await nativeWorkspace({
-      projects: { web: { typegen: false, prepare: 'node setup.mjs', targets: { build: 'node build.mjs' } } },
-      products: { alpha: { variants: { web: 'web' } }, beta: { variants: { web: 'web' } } },
+      projects: {
+        web: {
+          typegen: false,
+          prepare: 'node setup.mjs',
+          targets: { build: 'node build.mjs' },
+        },
+      },
+      products: {
+        alpha: {
+          variants: { web: 'web' },
+        },
+        beta: {
+          variants: { web: 'web' },
+        },
+      },
     }, resources.root)
     await writeFile(path.join(cwd, 'setup.mjs'), 'import { writeFileSync } from "node:fs"; writeFileSync("generated", process.env.MATRIX_PRODUCT_KEY)')
     await writeFile(path.join(cwd, 'build.mjs'), `
@@ -546,7 +745,9 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
           owner.child.kill('SIGKILL')
           await owner.catch(() => undefined)
         },
-        () => releaseRecordedProcesses([path.join(cwd, 'alpha.pid')]),
+        () => releaseRecordedProcesses([
+          path.join(cwd, 'alpha.pid'),
+        ]),
       ])
       const identity = await realpath(cwd)
       await rm(path.join(os.tmpdir(), `matrix-types-${createHash('sha256').update(identity).digest('hex')}.lock`), { recursive: true, force: true })
@@ -578,7 +779,15 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     for (const product of ['alpha', 'beta', 'alpha']) {
       await runCli(['build', product, '--env', 'staging'])
       const generated = JSON.parse(await readFile(path.join(cwd, 'generated.json'), 'utf8'))
-      expect(generated).toMatchObject({ MATRIX_PRODUCT_KEY: product, MATRIX_PRODUCT_VERSION: product === 'alpha' ? '2.0.0' : '3.0.0', MATRIX_PRODUCT_APP_ID: `app.${product}`, MATRIX_TARGET: 'build', NODE_ENV: 'production' })
+      expect(generated).toMatchObject({
+        MATRIX_PRODUCT_KEY: product,
+        MATRIX_PRODUCT_VERSION: product === 'alpha'
+          ? '2.0.0'
+          : '3.0.0',
+        MATRIX_PRODUCT_APP_ID: `app.${product}`,
+        MATRIX_TARGET: 'build',
+        NODE_ENV: 'production',
+      })
     }
     const types = await readFile(path.join(cwd, '.matrix/types/matrix-runtime.d.ts'), 'utf8')
     expect(types).toContain('readonly alpha?: string')
@@ -586,7 +795,12 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     const events = (await readFile(path.join(cwd, 'events.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
     expect(events.filter(event => event.phase === 'target').map(event => event.MATRIX_PRODUCT_KEY)).toEqual(['alpha', 'beta', 'alpha'])
     expect(new Set(events.filter(event => event.phase === 'host').map(event => `${event.MATRIX_PRODUCT_KEY}:${event.MATRIX_TARGET}`)))
-      .toEqual(new Set(['alpha:dev', 'alpha:build', 'beta:dev', 'beta:build']))
+      .toEqual(new Set([
+        'alpha:dev',
+        'alpha:build',
+        'beta:dev',
+        'beta:build',
+      ]))
     await runCli(['prepare', 'alpha', '--env', 'staging'])
     expect(await readFile(path.join(cwd, '.matrix/types/matrix-runtime.d.ts'), 'utf8')).toBe(types)
   })
@@ -653,7 +867,9 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     const config = JSON.parse((await readFile(filename, 'utf8')).slice('export default '.length))
     config.projects.web.targets.build = {
       command: 'node build.mjs',
-      dependsOn: [{ variant: 'web', target: 'dev', condition: 'ready' }],
+      dependsOn: [
+        { variant: 'web', target: 'dev', condition: 'ready' },
+      ],
       artifacts: {},
     }
     await writeFile(filename, `export default ${JSON.stringify(config)}`)

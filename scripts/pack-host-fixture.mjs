@@ -17,9 +17,17 @@ async function build(entry, out, inline) {
   await mkdir(out, { recursive: true })
   if (host === 'rollup') {
     const { rollup } = await import('rollup')
-    const bundle = await rollup({ input: entry, plugins: [plugin] })
+    const bundle = await rollup({
+      input: entry,
+      plugins: [plugin],
+    })
     try {
-      await bundle.write({ dir: out, format: 'es', entryFileNames: 'entry.mjs', chunkFileNames: '[name]-[hash].mjs' })
+      await bundle.write({
+        dir: out,
+        format: 'es',
+        entryFileNames: 'entry.mjs',
+        chunkFileNames: '[name]-[hash].mjs',
+      })
     }
     finally {
       await bundle.close?.()
@@ -27,11 +35,34 @@ async function build(entry, out, inline) {
   }
   else if (host === 'esbuild') {
     const { build } = await import('esbuild')
-    await build({ entryPoints: [entry], outdir: out, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', format: 'esm', splitting: true, logLevel: 'silent', plugins: [plugin] })
+    await build({
+      entryPoints: [entry],
+      outdir: out,
+      outExtension: { '.js': '.mjs' },
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      splitting: true,
+      logLevel: 'silent',
+      plugins: [plugin],
+    })
   }
   else {
     const { default: webpack } = await import('webpack')
-    const compiler = webpack({ mode: 'production', context: root, entry, target: 'node', output: { path: out, filename: 'entry.cjs', chunkFilename: '[id].cjs', library: { type: 'commonjs2' } }, optimization: { minimize: false }, plugins: [plugin] })
+    const compiler = webpack({
+      mode: 'production',
+      context: root,
+      entry,
+      target: 'node',
+      output: {
+        path: out,
+        filename: 'entry.cjs',
+        chunkFilename: '[id].cjs',
+        library: { type: 'commonjs2' },
+      },
+      optimization: { minimize: false },
+      plugins: [plugin],
+    })
     await new Promise((resolve, reject) => {
       compiler.run((error, stats) => {
         compiler.close((closeError) => {
@@ -47,8 +78,12 @@ async function build(entry, out, inline) {
 for (const inline of [true, false]) {
   const out = path.join(root, `out-${inline}`)
   await build(path.join(root, 'entry.js'), out, inline)
-  const built = await import(pathToFileURL(path.join(out, host === 'webpack' ? 'entry.cjs' : 'entry.mjs')).href)
-  assert.deepEqual(host === 'webpack' ? built.default.value : built.value, [false, 3, 'fixture', true, true, true])
+  const built = await import(pathToFileURL(path.join(out, host === 'webpack'
+    ? 'entry.cjs'
+    : 'entry.mjs')).href)
+  assert.deepEqual(host === 'webpack'
+    ? built.default.value
+    : built.value, [false, 3, 'fixture', true, true, true])
   const files = await readdir(out)
   const code = (await Promise.all(files.map(file => readFile(path.join(out, file), 'utf8')))).join('\n')
   assert.doesNotMatch(code, /PRIVATE_SENTINEL/)

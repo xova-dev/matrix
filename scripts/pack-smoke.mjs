@@ -11,10 +11,12 @@ import { verifyNuxtCompatibility } from './pack-nuxt.mjs'
 import { createPackageTimings } from './pack-timings.mjs'
 import { verifyViteCompatibility } from './pack-vite.mjs'
 
-const { values } = parseArgs({ options: {
-  profile: { type: 'string', default: 'full' },
-  concurrency: { type: 'string', default: '2' },
-} })
+const { values } = parseArgs({
+  options: {
+    profile: { type: 'string', default: 'full' },
+    concurrency: { type: 'string', default: '2' },
+  },
+})
 const compatibility = selectCompatibility(values.profile)
 const concurrency = Number(values.concurrency)
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4)

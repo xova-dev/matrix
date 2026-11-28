@@ -21,14 +21,21 @@ async function freePort() {
     reservation.listen(0, '127.0.0.1', resolve)
   })
   const { port } = reservation.address()
-  await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
+  await new Promise((resolve, reject) => reservation.close(error => error
+    ? reject(error)
+    : resolve()))
   return port
 }
 
 export async function terminateWindowsTree(pid, signal, timeout, runCommand = execa) {
   const systemRoot = process.env.SystemRoot ?? process.env.windir
   assert.ok(systemRoot && path.win32.isAbsolute(systemRoot), 'Windows tree teardown requires an absolute system directory')
-  const result = await runCommand(path.join(systemRoot, 'System32/taskkill.exe'), ['/PID', String(pid), '/T', '/F'], {
+  const result = await runCommand(path.join(systemRoot, 'System32/taskkill.exe'), [
+    '/PID',
+    String(pid),
+    '/T',
+    '/F',
+  ], {
     reject: false,
     cancelSignal: signal,
     timeout: Math.min(timeout, 10_000),
@@ -41,15 +48,36 @@ export async function terminateWindowsTree(pid, signal, timeout, runCommand = ex
 /** HTTP acceptance owns service teardown; it does not assert Matrix's cancellation contract. */
 export async function withServer(command, args, { label = 'Nuxt service', ...options }, verify, timeouts = {}, startProcess = execa) {
   const { timing, ...serverOptions } = options
-  const span = (phase, operation) => timing ? timing.timings.span(timing.consumer, `${timing.phase}-${phase}`, operation) : operation()
+  const span = (phase, operation) => timing
+    ? timing.timings.span(timing.consumer, `${timing.phase}-${phase}`, operation)
+    : operation()
   return span('total', () => serve(command, args, { ...serverOptions, label }, verify, timeouts, startProcess, span))
 }
 
 async function serve(command, args, { label, ...options }, verify, timeouts, startProcess, span) {
-  const limits = { startup: 60_000, verification: 60_000, request: 10_000, shutdown: 40_000, cleanup: 5_000, ...timeouts }
+  const limits = {
+    startup: 60_000,
+    verification: 60_000,
+    request: 10_000,
+    shutdown: 40_000,
+    cleanup: 5_000,
+    ...timeouts,
+  }
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
-  const child = startProcess(command, args, { ...options, env: { ...options.env, PORT: String(port), NUXT_PORT: String(port), NUXT_HOST: '127.0.0.1', HOST: '127.0.0.1' }, buffer: false, killDescendants: true, forceKillAfterDelay: false })
+  const child = startProcess(command, args, {
+    ...options,
+    env: {
+      ...options.env,
+      PORT: String(port),
+      NUXT_PORT: String(port),
+      NUXT_HOST: '127.0.0.1',
+      HOST: '127.0.0.1',
+    },
+    buffer: false,
+    killDescendants: true,
+    forceKillAfterDelay: false,
+  })
   const completion = child.catch(error => error)
   let completed = false
   let exit
@@ -76,7 +104,12 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
   })
   const request = async (resource, format, signal, milliseconds = limits.request) => {
     try {
-      const response = await fetch(`${origin}${resource}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(milliseconds)]) })
+      const response = await fetch(`${origin}${resource}`, {
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(milliseconds),
+        ]),
+      })
       const body = await response[format]()
       assert.ok(response.ok, `HTTP ${response.status}`)
       return { response, body }
@@ -100,8 +133,11 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
     }
     while (true) {
       signal.throwIfAborted()
-      if (completed && (!child.pid || !isAlive(process.platform === 'win32' ? child.pid : -child.pid)))
+      if (completed && (!child.pid || !isAlive(process.platform === 'win32'
+        ? child.pid
+        : -child.pid))) {
         break
+      }
       await delay(25, undefined, { signal })
     }
     await completion
@@ -137,7 +173,9 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
     failures.push(error)
   }
   finally {
-    const method = process.platform === 'win32' ? 'Windows owned-tree taskkill /T /F (not graceful cancellation)' : 'owned process-group SIGTERM'
+    const method = process.platform === 'win32'
+      ? 'Windows owned-tree taskkill /T /F (not graceful cancellation)'
+      : 'owned process-group SIGTERM'
     console.log(`Package server: ${label} teardown uses ${method}`)
     try {
       await phase('shutdown', limits.shutdown, signal => stop(signal, false))
@@ -163,7 +201,13 @@ async function verifyNodeOutput(root, project, product, timings, consumer) {
   const before = fixtureFingerprint(output)
   for (const name of ['first', 'second']) {
     const apiBase = `${name}-deployment`
-    const env = { ...process.env, NUXT_PUBLIC_API_BASE: apiBase, NUXT_PUBLIC_NATIVE_API: apiBase, NUXT_PUBLIC_MATRIX_API: 'DEPLOYMENT_MUST_NOT_CHANGE_SNAPSHOT', NUXT_PRIVATE_TOKEN: `${name}-private-deployment` }
+    const env = {
+      ...process.env,
+      NUXT_PUBLIC_API_BASE: apiBase,
+      NUXT_PUBLIC_NATIVE_API: apiBase,
+      NUXT_PUBLIC_MATRIX_API: 'DEPLOYMENT_MUST_NOT_CHANGE_SNAPSHOT',
+      NUXT_PRIVATE_TOKEN: `${name}-private-deployment`,
+    }
     for (const key of Object.keys(env)) {
       if (key.startsWith('MATRIX_') || key.startsWith('__MATRIX_'))
         delete env[key]
@@ -184,12 +228,21 @@ async function verifyNodeOutput(root, project, product, timings, consumer) {
         assert.doesNotMatch(html, /DEPLOYMENT_MUST_NOT_CHANGE_SNAPSHOT|MIXED_PRIVATE_SENTINEL|MIXED_APP_SENTINEL|__MATRIX_TYPE_CONTRACT|__MATRIX_ENV_SCHEMA/)
         assert.equal(response.headers.get('x-matrix-snapshot'), `${product}-snapshot`, 'Nitro plugin must share the app snapshot')
       }
-      for (const asset of new Set([...html.matchAll(/(?:src|href)="(\/_nuxt\/[^"]+)"/g)].map(match => match[1]))) {
+      for (const asset of new Set([
+        ...html.matchAll(/(?:src|href)="(\/_nuxt\/[^"]+)"/g),
+      ].map(match => match[1]))) {
         const { response: assetResponse } = await request(asset, 'arrayBuffer')
         assert.ok(assetResponse.ok, `Nitro failed to serve client asset ${asset}: ${assetResponse.status}`)
       }
       const { body: server } = await request('/api/config', 'json')
-      assert.deepEqual(server, { apiBase, privatePresent: true, privateMatched: true, ...(product ? { snapshot: `${product}-snapshot`, enabled: true, late: 'late-field' } : {}) })
+      assert.deepEqual(server, {
+        apiBase,
+        privatePresent: true,
+        privateMatched: true,
+        ...(product
+          ? { snapshot: `${product}-snapshot`, enabled: true, late: 'late-field' }
+          : {}),
+      })
       const { body: next } = await request('/next')
       assert.match(next, new RegExp(apiBase))
       if (product)
@@ -204,8 +257,20 @@ async function verifyNodeOutput(root, project, product, timings, consumer) {
 async function verifyNativeNuxt(cwd, run) {
   const workspace = path.join(cwd, 'native')
   write(workspace, 'matrix.config.mjs', `export default ${JSON.stringify({
-    projects: { app: { root: 'app', typegen: false, prepare: 'node ../prepared.mjs', targets: { build: 'nuxt prepare' } } },
-    products: { alpha: { env: { NUXT_PUBLIC_API_BASE: 'alpha-native' }, variants: { web: 'app' } } },
+    projects: {
+      app: {
+        root: 'app',
+        typegen: false,
+        prepare: 'node ../prepared.mjs',
+        targets: { build: 'nuxt prepare' },
+      },
+    },
+    products: {
+      alpha: {
+        env: { NUXT_PUBLIC_API_BASE: 'alpha-native' },
+        variants: { web: 'app' },
+      },
+    },
   })}`)
   write(workspace, 'prepared.mjs', 'import assert from "node:assert/strict"; import { appendFileSync } from "node:fs"; assert.equal(process.env.__MATRIX_TYPE_CONTRACT, undefined); appendFileSync("prepared", "once;")')
   write(workspace, 'app/nuxt.config.ts', `import assert from 'node:assert/strict'
@@ -236,22 +301,31 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
       VITE_TYPED_COUNT: { type: 'number' },
     },
     projects: {
-      web: { root: 'apps/main', targets: { dev: 'nuxt dev', build: 'nuxt build' } },
-      secondary: { root: 'apps/second', targets: { dev: 'nuxt dev', build: 'nuxt generate' } },
-    },
-    products: Object.fromEntries(['alpha', 'beta'].map(name => [name, {
-      env: {
-        NUXT_PUBLIC_MATRIX_API: `${name}-snapshot`,
-        NUXT_PUBLIC_NATIVE_API: `${name}-native`,
-        VITE_COMPAT_LABEL: `${name}-vite`,
-        VITE_TYPED_COUNT: '7',
-        [`NUXT_PUBLIC_${name.toUpperCase()}_ONLY`]: 'present',
-        NUXT_PRIVATE_TOKEN: 'MIXED_PRIVATE_SENTINEL',
-        APP_PRIVATE: 'MIXED_APP_SENTINEL',
-        APP_PUBLIC_CUSTOM_LABEL: `${name}-custom`,
+      web: {
+        root: 'apps/main',
+        targets: { dev: 'nuxt dev', build: 'nuxt build' },
       },
-      variants: { web: 'web', second: 'secondary' },
-    }])),
+      secondary: {
+        root: 'apps/second',
+        targets: { dev: 'nuxt dev', build: 'nuxt generate' },
+      },
+    },
+    products: Object.fromEntries(['alpha', 'beta'].map(name => [
+      name,
+      {
+        env: {
+          NUXT_PUBLIC_MATRIX_API: `${name}-snapshot`,
+          NUXT_PUBLIC_NATIVE_API: `${name}-native`,
+          VITE_COMPAT_LABEL: `${name}-vite`,
+          VITE_TYPED_COUNT: '7',
+          [`NUXT_PUBLIC_${name.toUpperCase()}_ONLY`]: 'present',
+          NUXT_PRIVATE_TOKEN: 'MIXED_PRIVATE_SENTINEL',
+          APP_PRIVATE: 'MIXED_APP_SENTINEL',
+          APP_PUBLIC_CUSTOM_LABEL: `${name}-custom`,
+        },
+        variants: { web: 'web', second: 'secondary' },
+      },
+    ])),
   }
   write(workspace, 'matrix.config.mjs', `export default ${JSON.stringify(matrixConfig)}`)
   write(second, 'nuxt.config.ts', `export default defineNuxtConfig({
@@ -269,7 +343,10 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
   write(second, 'app/pages/next.vue', `<script setup lang="ts">import { matrix } from 'virtual:matrix/runtime'</script>
     <template><main><p id="snapshot">{{ matrix.config.customLabel }}</p><NuxtLink to="/">Home</NuxtLink></main></template>`)
   write(second, 'tsconfig.json', { extends: './.nuxt/tsconfig.json' })
-  const moduleOptions = { scope: 'web', types: { output: 'types/snapshot.d.ts' } }
+  const moduleOptions = {
+    scope: 'web',
+    types: { output: 'types/snapshot.d.ts' },
+  }
   const runtimeOnlyOptions = JSON.stringify({ scope: 'web', types: false })
   write(cwd, 'mixed-layer/nuxt.config.ts', `export default defineNuxtConfig({
     modules: [['@xova/matrix/nuxt', ${JSON.stringify(moduleOptions)}]],
@@ -331,7 +408,18 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
   await run('mixed-prepare', ['exec', 'matrix', 'prepare'], workspace)
   const output = path.join(root, 'types/snapshot.d.ts')
   const declaration = readFileSync(output, 'utf8')
-  for (const field of ['alphaOnly?: string', 'betaOnly?: string', 'enabled: boolean', 'lateField: string', 'compatLabel: string', 'typedCount: number', 'VITE_TYPED_COUNT: string', 'layerLocal: string', 'layerPackage: string', 'layerRemote: string'])
+  for (const field of [
+    'alphaOnly?: string',
+    'betaOnly?: string',
+    'enabled: boolean',
+    'lateField: string',
+    'compatLabel: string',
+    'typedCount: number',
+    'VITE_TYPED_COUNT: string',
+    'layerLocal: string',
+    'layerPackage: string',
+    'layerRemote: string',
+  ])
     assert.ok(declaration.includes(`readonly ${field}`), `Nuxt declaration missing ${field}`)
   assert.doesNotMatch(declaration, /MIXED_PRIVATE_SENTINEL|PRIVATE_TOKEN|APP_PRIVATE|MIXED_APP_SENTINEL/)
   const secondary = readFileSync(path.join(second, '.matrix/types/matrix-runtime.d.ts'), 'utf8')
@@ -355,15 +443,34 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     void [enabled, optional, required, count, rawCount, compat]
   `)
   write(root, 'tsconfig.matrix.json', {
-    compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, skipLibCheck: false, noEmit: true, types: [] },
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'ESNext',
+      moduleResolution: 'Bundler',
+      strict: true,
+      skipLibCheck: false,
+      noEmit: true,
+      types: [],
+    },
     files: ['matrix-contract.ts', 'types/snapshot.d.ts'],
   })
-  await run('mixed-contract-types', ['exec', 'tsc', '-p', 'tsconfig.matrix.json'], root)
+  await run('mixed-contract-types', [
+    'exec',
+    'tsc',
+    '-p',
+    'tsconfig.matrix.json',
+  ], root)
   if (extended) {
     await run('mixed-types', ['exec', 'nuxt', 'typecheck'], root)
     await run('mixed-second-types', ['exec', 'nuxt', 'typecheck'], second)
   }
-  await withServer(process.execPath, [path.join(cwd, 'node_modules/@xova/matrix/bin/matrix.mjs'), 'dev', 'alpha', '--variant', 'web'], {
+  await withServer(process.execPath, [
+    path.join(cwd, 'node_modules/@xova/matrix/bin/matrix.mjs'),
+    'dev',
+    'alpha',
+    '--variant',
+    'web',
+  ], {
     cwd: workspace,
     label: `nuxt-${version} Matrix dev`,
     timing: { timings, consumer: `nuxt-${version}`, phase: 'mixed-dev' },
@@ -374,7 +481,14 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     assert.match(html, /7:7/)
     assert.equal(response.headers.get('x-matrix-snapshot'), 'alpha-snapshot')
     const { body: config } = await request('/api/config', 'json')
-    assert.deepEqual(config, { apiBase: 'alpha-native', privatePresent: true, privateMatched: true, snapshot: 'alpha-snapshot', enabled: true, late: 'late-field' })
+    assert.deepEqual(config, {
+      apiBase: 'alpha-native',
+      privatePresent: true,
+      privateMatched: true,
+      snapshot: 'alpha-snapshot',
+      enabled: true,
+      late: 'late-field',
+    })
     assert.equal(readFileSync(output, 'utf8'), declaration, 'Development rewrote the shared type contract')
   })
   const configFile = path.join(root, 'nuxt.config.ts')
@@ -389,7 +503,14 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
       write(root, 'nuxt.config.ts', runtimeOnlyConfig)
       write(cwd, 'mixed-layer/nuxt.config.ts', layer.replace(JSON.stringify(moduleOptions), runtimeOnlyOptions))
     }
-    await run(`mixed-${product}`, ['exec', 'matrix', 'build', product, '--variant', 'web'], workspace)
+    await run(`mixed-${product}`, [
+      'exec',
+      'matrix',
+      'build',
+      product,
+      '--variant',
+      'web',
+    ], workspace)
     assert.equal(readFileSync(output, 'utf8'), declaration, 'Active product overwrote the complete type contract')
     const bundle = code(path.join(root, '.output'))
     assert.match(bundle, new RegExp(`${product}-snapshot`))
@@ -398,7 +519,9 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     assert.match(bundle, /late-field/)
     for (const value of ['local-layer-value', 'package-layer-value', 'remote-layer-value'])
       assert.ok(bundle.includes(value), `Mixed build omitted ${value}`)
-    assert.doesNotMatch(bundle, new RegExp(`${product === 'alpha' ? 'beta' : 'alpha'}-snapshot|MIXED_PRIVATE_SENTINEL|MIXED_APP_SENTINEL|__MATRIX_TYPE_CONTRACT|__MATRIX_ENV_SCHEMA`))
+    assert.doesNotMatch(bundle, new RegExp(`${product === 'alpha'
+      ? 'beta'
+      : 'alpha'}-snapshot|MIXED_PRIVATE_SENTINEL|MIXED_APP_SENTINEL|__MATRIX_TYPE_CONTRACT|__MATRIX_ENV_SCHEMA`))
     await verifyNodeOutput(workspace, root, product, timings, `nuxt-${version}`)
   }
   // Nuxt's default NUXT_ Vite prefix must not expose private business fields.
@@ -408,7 +531,9 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     return
   }
   const fails = async (phase, args, rejection) => {
-    const result = await run(phase, args, args[1] === 'matrix' ? workspace : root, { rejection })
+    const result = await run(phase, args, args[1] === 'matrix'
+      ? workspace
+      : root, { rejection })
     return `${result.stdout}\n${result.stderr}`
   }
   const restoreHostConfigs = () => {
@@ -420,12 +545,24 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
   restoreHostConfigs()
   try {
     for (const [name, mutate, expectedKeys] of [
-      ['different-values', () => { matrixConfig.products.alpha.env.VITE_MATRIX_API = 'COLLISION_PRIVATE_VALUE' }, ['NUXT_PUBLIC_MATRIX_API', 'VITE_MATRIX_API']],
-      ['cross-product', () => {
-        delete matrixConfig.products.beta.env.NUXT_PUBLIC_MATRIX_API
-        matrixConfig.products.beta.env.VITE_MATRIX_API = 'COLLISION_PRIVATE_VALUE'
-      }, ['NUXT_PUBLIC_MATRIX_API', 'VITE_MATRIX_API']],
-      ['schema', () => { matrixConfig.envSchema.NUXT_PUBLIC_TYPED_COUNT = { type: 'number', optional: true } }, ['NUXT_PUBLIC_TYPED_COUNT', 'VITE_TYPED_COUNT']],
+      [
+        'different-values',
+        () => { matrixConfig.products.alpha.env.VITE_MATRIX_API = 'COLLISION_PRIVATE_VALUE' },
+        ['NUXT_PUBLIC_MATRIX_API', 'VITE_MATRIX_API'],
+      ],
+      [
+        'cross-product',
+        () => {
+          delete matrixConfig.products.beta.env.NUXT_PUBLIC_MATRIX_API
+          matrixConfig.products.beta.env.VITE_MATRIX_API = 'COLLISION_PRIVATE_VALUE'
+        },
+        ['NUXT_PUBLIC_MATRIX_API', 'VITE_MATRIX_API'],
+      ],
+      [
+        'schema',
+        () => { matrixConfig.envSchema.NUXT_PUBLIC_TYPED_COUNT = { type: 'number', optional: true } },
+        ['NUXT_PUBLIC_TYPED_COUNT', 'VITE_TYPED_COUNT'],
+      ],
     ]) {
       // Both hosts exercise strict collection; the shared merge/schema rules run in Vitest.
       if ((name === 'cross-product' && version !== '4.0.3') || (name === 'schema' && version === '4.0.3'))
@@ -454,12 +591,26 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     write(root, 'nuxt.config.ts', config)
     matrixConfig.projects.web.typegen = false
     write(workspace, 'matrix.config.mjs', `export default ${JSON.stringify(matrixConfig)}`)
-    await fails('mixed-project-types-rejected', ['exec', 'matrix', 'build', 'alpha', '--variant', 'web'], /also set the Nuxt module option types:false/)
+    await fails('mixed-project-types-rejected', [
+      'exec',
+      'matrix',
+      'build',
+      'alpha',
+      '--variant',
+      'web',
+    ], /also set the Nuxt module option types:false/)
     write(root, 'nuxt.config.ts', runtimeOnlyConfig)
     write(cwd, 'mixed-layer/nuxt.config.ts', layer.replace(JSON.stringify(moduleOptions), runtimeOnlyOptions))
     matrixConfig.products.alpha.env.VITE_MATRIX_API = 'COLLISION_PRIVATE_VALUE'
     write(workspace, 'matrix.config.mjs', `export default ${JSON.stringify(matrixConfig)}`)
-    await fails('mixed-runtime-collision-rejected', ['exec', 'matrix', 'build', 'alpha', '--variant', 'web'], /NUXT_PUBLIC_MATRIX_API and VITE_MATRIX_API: both map to matrix.config.matrixApi/)
+    await fails('mixed-runtime-collision-rejected', [
+      'exec',
+      'matrix',
+      'build',
+      'alpha',
+      '--variant',
+      'web',
+    ], /NUXT_PUBLIC_MATRIX_API and VITE_MATRIX_API: both map to matrix.config.matrixApi/)
     delete matrixConfig.products.alpha.env.VITE_MATRIX_API
     write(workspace, 'matrix.config.mjs', `export default ${JSON.stringify(matrixConfig)}`)
     for (const [name, mutation] of [
@@ -467,10 +618,24 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
       ['prefixes', 'resolved.envPrefix = [\'SERVER_PUBLIC_\', \'MATRIX_\']'],
     ]) {
       write(root, 'nuxt.config.ts', runtimeOnlyConfig.replace('configResolved(resolved) {', `configResolved(resolved) { if (resolved.build.ssr) { ${mutation} };`))
-      await fails(`mixed-server-${name}-rejected`, ['exec', 'matrix', 'build', 'alpha', '--variant', 'web'], /client\/server public snapshots differ/)
+      await fails(`mixed-server-${name}-rejected`, [
+        'exec',
+        'matrix',
+        'build',
+        'alpha',
+        '--variant',
+        'web',
+      ], /client\/server public snapshots differ/)
     }
     write(root, 'nuxt.config.ts', runtimeOnlyConfig.replace('devtools:', 'nitro: { preset: \'cloudflare\' }, devtools:'))
-    await fails('mixed-nitro-preset-rejected', ['exec', 'matrix', 'build', 'alpha', '--variant', 'web'], /direct Nitro imports support only the node-server preset/)
+    await fails('mixed-nitro-preset-rejected', [
+      'exec',
+      'matrix',
+      'build',
+      'alpha',
+      '--variant',
+      'web',
+    ], /direct Nitro imports support only the node-server preset/)
     write(root, 'nuxt.config.ts', runtimeOnlyConfig.replace('ssr: true,', 'ssr: true, experimental: { viteEnvironmentApi: true },'))
     await fails('mixed-runtime-only-environment-api-rejected', ['exec', 'nuxt', 'prepare'], /does not support experimental.viteEnvironmentApi/)
     restoreHostConfigs()
@@ -508,7 +673,12 @@ async function verifyNuxtEndpoints(tarball, root, compatibility, timings) {
           'matrix-test-layer': 'file:./fixture-layer',
         },
       })
-      write(cwd, 'fixture-layer/package.json', { name: 'matrix-test-layer', version: '1.0.0', type: 'module', main: './nuxt.config.mts' })
+      write(cwd, 'fixture-layer/package.json', {
+        name: 'matrix-test-layer',
+        version: '1.0.0',
+        type: 'module',
+        main: './nuxt.config.mts',
+      })
       write(cwd, 'fixture-layer/nuxt.config.mts', `export default defineNuxtConfig({
       vite: { plugins: [{ name: 'package-layer-field', configResolved(config) { config.env.LAYER_PACKAGE = config.env.NUXT_PUBLIC_LAYER_PACKAGE = 'package-layer-value' } }] },
     })`)

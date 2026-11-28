@@ -36,14 +36,34 @@ async function workspace(): Promise<string> {
 
 function config(): MatrixConfig {
   return {
-    suffixes: { staging: { name: '-staging', appId: '.staging' } },
-    projects: { desktop: { targets: { build: 'node build.mjs' } } },
-    products: { app: { version: '2.0.0', variants: { desktop: { project: 'desktop', version: '3.0.0' } } } },
+    suffixes: {
+      staging: { name: '-staging', appId: '.staging' },
+    },
+    projects: {
+      desktop: {
+        targets: { build: 'node build.mjs' },
+      },
+    },
+    products: {
+      app: {
+        version: '2.0.0',
+        variants: {
+          desktop: { project: 'desktop', version: '3.0.0' },
+        },
+      },
+    },
   }
 }
 
 function plan(raw: MatrixConfig, cwd: string, externalEnv = {}) {
-  return createExecutionPlan({ ...normalizeMatrixConfig(raw), cwd, externalEnv, productNames: Object.keys(raw.products), target: 'build', envName: 'staging' })
+  return createExecutionPlan({
+    ...normalizeMatrixConfig(raw),
+    cwd,
+    externalEnv,
+    productNames: Object.keys(raw.products),
+    target: 'build',
+    envName: 'staging',
+  })
 }
 
 describe('product release versions', () => {
@@ -57,7 +77,10 @@ describe('product release versions', () => {
       const task = plan(raw, cwd, externalEnv).tasks[0]!
       expect(task.version).toBe(expected)
       expect(task.env.MATRIX_PRODUCT_VERSION).toBe(expected)
-      const runtime = createMatrixRuntime(Object.fromEntries(Object.entries(task.env).map(([key, value]) => [key, String(value)])))
+      const runtime = createMatrixRuntime(Object.fromEntries(Object.entries(task.env).map(([key, value]) => [
+        key,
+        String(value),
+      ])))
       expect(runtime.product.version).toBe(expected)
       expect(runtime.config).not.toHaveProperty('productVersion')
     }
@@ -73,14 +96,22 @@ describe('product release versions', () => {
     const cwd = await workspace()
     const raw = config()
     raw.products.app!.env = { MATRIX_PRODUCT_VERSION: '4.0.0' }
-    raw.products.app!.$env = { staging: { env: { MATRIX_PRODUCT_VERSION: '5.0.0' } } }
+    raw.products.app!.$env = {
+      staging: {
+        env: { MATRIX_PRODUCT_VERSION: '5.0.0' },
+      },
+    }
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
     vi.stubEnv('MATRIX_PRODUCT_VERSION', undefined)
     const resolved = async (): Promise<string | undefined> => {
       const loaded = await loadMatrixConfig({ cwd, envName: 'staging' })
       expect(loaded.products.app!.version).toBe('2.0.0')
       expect(loaded.products.app!.variants.desktop!.version).toBe('3.0.0')
-      return createExecutionPlan({ ...loaded, productNames: ['app'], target: 'build' }).tasks[0]!.version
+      return createExecutionPlan({
+        ...loaded,
+        productNames: ['app'],
+        target: 'build',
+      }).tasks[0]!.version
     }
     expect(await resolved()).toBe('5.0.0')
     await writeFile(path.join(cwd, '.env.staging'), 'MATRIX_PRODUCT_VERSION=6.0.0\n')
@@ -89,7 +120,18 @@ describe('product release versions', () => {
     expect(await resolved()).toBe('7.0.0')
   })
 
-  it.each(['', ' ', '1.2', 'v1.2.3', '01.2.3', '1.2.3-01', '../private-value', '1.2.3\n', 123, false])('rejects invalid version %j without leaking it or falling back', async (version) => {
+  it.each([
+    '',
+    ' ',
+    '1.2',
+    'v1.2.3',
+    '01.2.3',
+    '1.2.3-01',
+    '../private-value',
+    '1.2.3\n',
+    123,
+    false,
+  ])('rejects invalid version %j without leaking it or falling back', async (version) => {
     const cwd = await workspace()
     const raw = config()
     expect(() => plan(raw, cwd, { MATRIX_PRODUCT_VERSION: version })).toThrow(
@@ -99,19 +141,38 @@ describe('product release versions', () => {
 
   it.each(['../private-value', 123])('rejects invalid product and variant declarations %j', (version) => {
     const raw = config()
-    expect(() => assertMatrixConfig({ ...raw, products: { app: { ...raw.products.app, version } } })).toThrow()
-    expect(() => assertMatrixConfig({ ...raw, products: { app: { variants: { desktop: { project: 'desktop', version } } } } })).toThrow()
+    expect(() => assertMatrixConfig({
+      ...raw,
+      products: {
+        app: { ...raw.products.app, version },
+      },
+    })).toThrow()
+    expect(() => assertMatrixConfig({
+      ...raw,
+      products: {
+        app: {
+          variants: {
+            desktop: { project: 'desktop', version },
+          },
+        },
+      },
+    })).toThrow()
   })
 
   it('allows versionless non-artifact projects but requires a version for artifact tasks', async () => {
     const cwd = await workspace()
     const raw = config()
-    raw.products.app = { variants: { desktop: 'desktop' } }
+    raw.products.app = {
+      variants: { desktop: 'desktop' },
+    }
     const task = plan(raw, cwd).tasks[0]!
     expect(task).not.toHaveProperty('version')
     expect(task.env).not.toHaveProperty('MATRIX_PRODUCT_VERSION')
     expect(createMatrixRuntime({}).product).not.toHaveProperty('version')
-    raw.projects.desktop!.targets.build = { command: 'node build.mjs', artifacts: { mode: 'archive' } }
+    raw.projects.desktop!.targets.build = {
+      command: 'node build.mjs',
+      artifacts: { mode: 'archive' },
+    }
     expect(() => plan(raw, cwd)).toThrow('Unable to read package version')
     await writeFile(path.join(cwd, 'package.json'), '{}')
     expect(() => plan(raw, cwd)).toThrow('Package version is required')
@@ -131,11 +192,22 @@ describe('product release versions', () => {
       'writeFileSync("dist/version.txt", process.env.MATRIX_PRODUCT_VERSION)',
     ].join('\n'))
     const raw = config()
-    raw.projects.desktop!.targets.build = { command: `"${process.execPath}" build.mjs`, artifacts: { mode: 'move' } }
+    raw.projects.desktop!.targets.build = {
+      command: `"${process.execPath}" build.mjs`,
+      artifacts: { mode: 'move' },
+    }
     raw.products = {
-      alpha: { version: '2.0.0', variants: { desktop: 'desktop' } },
-      beta: { version: '3.0.0-rc.1+build.01', variants: { desktop: 'desktop' } },
-      legacy: { variants: { desktop: 'desktop' } },
+      alpha: {
+        version: '2.0.0',
+        variants: { desktop: 'desktop' },
+      },
+      beta: {
+        version: '3.0.0-rc.1+build.01',
+        variants: { desktop: 'desktop' },
+      },
+      legacy: {
+        variants: { desktop: 'desktop' },
+      },
     }
     const execution = plan(raw, cwd)
     expect(execution.tasks.map(task => task.version)).toEqual(['2.0.0', '3.0.0-rc.1+build.01', '1.0.0'])

@@ -27,7 +27,10 @@ describe('test execution ownership', () => {
     })
     onTestFinished(async () => {
       release()
-      await settleAll([() => cleanup, () => rejected])
+      await settleAll([
+        () => cleanup,
+        () => rejected,
+      ])
     })
     await setImmediate()
     expect(cancelled).toBe(true)

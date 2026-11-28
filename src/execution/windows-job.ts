@@ -58,7 +58,16 @@ export function startWindowsJob(application: string, command: string, cwd: strin
         'Bypass',
         '-EncodedCommand',
         script,
-      ], { cwd, env, extendEnv: false, stdin, stdout: 'inherit', stderr: 'inherit', reject: false, windowsHide: true })
+      ], {
+        cwd,
+        env,
+        extendEnv: false,
+        stdin,
+        stdout: 'inherit',
+        stderr: 'inherit',
+        reject: false,
+        windowsHide: true,
+      })
       supervisor = owner
       let certified = false
       let controlClosed: Promise<void> | undefined
@@ -88,7 +97,9 @@ export function startWindowsJob(application: string, command: string, cwd: strin
       })
       readMessages(socket, (line) => {
         if (line.startsWith('exit ')) {
-          resolveResult({ exitCode: Number(line.slice(5)) })
+          resolveResult({
+            exitCode: Number(line.slice(5)),
+          })
         }
         else if (line === 'stopped') {
           certified = true
@@ -99,7 +110,12 @@ export function startWindowsJob(application: string, command: string, cwd: strin
           rejectResult(error)
         }
       })
-      socket.write(`${JSON.stringify({ application, command, cwd, cancelled: stopping })}\n`)
+      socket.write(`${JSON.stringify({
+        application,
+        command,
+        cwd,
+        cancelled: stopping,
+      })}\n`)
       return { socket, closed, owner }
     }
     catch (error) {

@@ -38,7 +38,15 @@ it.each([true, false])('preserves foreign namespaces with Matrix first: %s', asy
     },
   }
   const matrix = MatrixUnplugin.esbuild({ types: false })
-  const built = await build({ entryPoints: [entry], bundle: true, write: false, logLevel: 'silent', plugins: matrixFirst ? [matrix, other] : [other, matrix] })
+  const built = await build({
+    entryPoints: [entry],
+    bundle: true,
+    write: false,
+    logLevel: 'silent',
+    plugins: matrixFirst
+      ? [matrix, other]
+      : [other, matrix],
+  })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)
   expect(context.result).toEqual([42, true])
@@ -54,12 +62,15 @@ it.each([
     bundle: true,
     write: false,
     logLevel: 'silent',
-    plugins: [MatrixUnplugin.esbuild({ types: false }), {
-      name: 'file-owner',
-      setup(build) {
-        build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, () => ({ contents: 'globalThis.result = 42;', loader: 'js' }))
+    plugins: [
+      MatrixUnplugin.esbuild({ types: false }),
+      {
+        name: 'file-owner',
+        setup(build) {
+          build.onLoad({ filter: /entry\.js$/, namespace: 'file' }, () => ({ contents: 'globalThis.result = 42;', loader: 'js' }))
+        },
       },
-    }],
+    ],
   })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)
@@ -75,7 +86,9 @@ it('preserves explicitly configured non-script loaders', async () => {
     write: false,
     logLevel: 'silent',
     loader: { '.js': 'text' },
-    plugins: [MatrixUnplugin.esbuild({ types: false })],
+    plugins: [
+      MatrixUnplugin.esbuild({ types: false }),
+    ],
   })
   const context: Record<string, unknown> = {}
   runInNewContext(built.outputFiles[0]!.text, context)

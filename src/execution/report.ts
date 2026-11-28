@@ -35,7 +35,10 @@ export class ExecutionReport {
   private signal: false | 'SIGINT' | 'SIGTERM' = false
 
   constructor(plan: ExecutionPlan) {
-    const units = [...plan.preparations ?? [], ...plan.tasks]
+    const units = [
+      ...plan.preparations ?? [],
+      ...plan.tasks,
+    ]
     for (const unit of units) {
       this.entries.set(unit.id, { id: unit.id, continuous: 'continuous' in unit && unit.continuous, outcome: 'not run' })
     }
@@ -74,15 +77,29 @@ export class ExecutionReport {
       entry.outcome = 'failed'
     const details = [
       context.phase,
-      ...(context.project ? [`project ${context.project}`] : []),
-      ...(context.affectedTask ? [`affected task ${context.affectedTask}`] : []),
-      ...(context.step !== undefined ? [`step ${context.step}/${context.steps}`] : []),
+      ...(context.project
+        ? [`project ${context.project}`]
+        : []),
+      ...(context.affectedTask
+        ? [`affected task ${context.affectedTask}`]
+        : []),
+      ...(context.step !== undefined
+        ? [`step ${context.step}/${context.steps}`]
+        : []),
     ]
-    const code = error instanceof Error && 'code' in error ? String(error.code) : undefined
+    const code = error instanceof Error && 'code' in error
+      ? String(error.code)
+      : undefined
     // Process errors can contain the full command in message/shortMessage.
     const reason = error instanceof Error && 'command' in error
-      ? `Unable to execute command${code ? ` (${code})` : ''}`
-      : error instanceof Error ? `${error.message}${code ? ` (${code})` : ''}` : 'Unknown execution error'
+      ? `Unable to execute command${code
+        ? ` (${code})`
+        : ''}`
+      : error instanceof Error
+        ? `${error.message}${code
+          ? ` (${code})`
+          : ''}`
+        : 'Unknown execution error'
     const message = this.singleLine(`${context.id} [${details.join(', ')}]: ${reason}`)
     this.failures.push(message)
     return new ExecutionFailure(message, context, error)
@@ -92,11 +109,17 @@ export class ExecutionReport {
     if (this.printed)
       return
     this.printed = true
-    const outcome = this.failures.length ? 'failed' : this.signal ? 'cancelled' : 'succeeded'
-    const lines = [`Execution ${outcome}${this.signal ? ` (${this.signal})` : ''} — ${((performance.now() - this.startedAt) / 1000).toFixed(2)}s`]
+    const outcome = this.failures.length
+      ? 'failed'
+      : this.signal ? 'cancelled' : 'succeeded'
+    const lines = [`Execution ${outcome}${this.signal
+      ? ` (${this.signal})`
+      : ''} — ${((performance.now() - this.startedAt) / 1000).toFixed(2)}s`]
     for (const entry of this.entries.values()) {
       const status = entry.outcome === 'running'
-        ? this.signal && !entry.continuous ? 'cancelled' : 'stopped'
+        ? this.signal && !entry.continuous
+          ? 'cancelled'
+          : 'stopped'
         : entry.outcome
       lines.push(`  ${entry.id}: ${status}`)
     }

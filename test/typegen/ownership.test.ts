@@ -45,7 +45,11 @@ async function workspace(): Promise<string> {
 describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () => {
   it.each(['same', 'ancestor', 'nested'])('excludes native %s roots from explicit and automatic collection without reading their host configs', async (location) => {
     const cwd = await workspace()
-    const nativeRoot = location === 'same' ? 'app' : location === 'ancestor' ? '.' : 'app/native'
+    const nativeRoot = location === 'same'
+      ? 'app'
+      : location === 'ancestor'
+        ? '.'
+        : 'app/native'
     await mkdir(path.join(cwd, nativeRoot), { recursive: true })
     await mkdir(path.join(cwd, 'native-config'))
     await writeFile(path.join(cwd, 'native-config/vite.config.mjs'), `
@@ -55,12 +59,31 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     `)
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       projects: {
-        native: { root: nativeRoot, configFile: `${location === 'ancestor' ? '' : location === 'same' ? '../' : '../../'}native-config/vite.config.mjs`, typegen: false, prepare: 'node -e "require(\'node:fs\').appendFileSync(\'prepared\', \'yes;\')"', targets: { build: 'node -e "require(\'node:assert/strict\').equal(process.env.__MATRIX_TYPE_CONTRACT, undefined)"' } },
-        enhanced: { root: 'app', targets: { build: 'node build.mjs' } },
+        native: {
+          root: nativeRoot,
+          configFile: `${location === 'ancestor'
+            ? ''
+            : location === 'same'
+              ? '../'
+              : '../../'}native-config/vite.config.mjs`,
+          typegen: false,
+          prepare: 'node -e "require(\'node:fs\').appendFileSync(\'prepared\', \'yes;\')"',
+          targets: { build: 'node -e "require(\'node:assert/strict\').equal(process.env.__MATRIX_TYPE_CONTRACT, undefined)"' },
+        },
+        enhanced: {
+          root: 'app',
+          targets: { build: 'node build.mjs' },
+        },
       },
       products: {
-        alpha: { env: { VITE_NATIVE: 'native' }, variants: { app: 'native' } },
-        beta: { env: { VITE_ENHANCED: 'enhanced' }, variants: { app: 'enhanced' } },
+        alpha: {
+          env: { VITE_NATIVE: 'native' },
+          variants: { app: 'native' },
+        },
+        beta: {
+          env: { VITE_ENHANCED: 'enhanced' },
+          variants: { app: 'enhanced' },
+        },
       },
     })}`)
     await writeFile(path.join(cwd, 'app/vite.config.mjs'), `import matrix from ${JSON.stringify(plugin)};
@@ -82,7 +105,11 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     expect(await readFile(declaration, 'utf8')).toBe(prepared)
     await runCli(['prepare'])
     expect(await readFile(declaration, 'utf8')).toBe(prepared)
-    for (const root of [cwd, path.join(cwd, 'app'), path.join(cwd, nativeRoot)])
+    for (const root of [
+      cwd,
+      path.join(cwd, 'app'),
+      path.join(cwd, nativeRoot),
+    ])
       await expect(access(path.join(root, 'native-host-loaded'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
@@ -91,12 +118,25 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     await symlink(path.join(cwd, 'not-mounted'), path.join(cwd, 'native'), 'junction')
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       projects: {
-        native: { root: 'native', typegen: false, targets: { build: 'node -e "process.exit(0)"' } },
-        enhanced: { root: 'app', targets: { build: 'node -e "require(\'node:assert/strict\').ok(process.env.__MATRIX_TYPE_CONTRACT)"' } },
+        native: {
+          root: 'native',
+          typegen: false,
+          targets: { build: 'node -e "process.exit(0)"' },
+        },
+        enhanced: {
+          root: 'app',
+          targets: { build: 'node -e "require(\'node:assert/strict\').ok(process.env.__MATRIX_TYPE_CONTRACT)"' },
+        },
       },
       products: {
-        alpha: { env: { VITE_NATIVE: 'native' }, variants: { app: 'native' } },
-        beta: { env: { VITE_ENHANCED: 'enhanced' }, variants: { app: 'enhanced' } },
+        alpha: {
+          env: { VITE_NATIVE: 'native' },
+          variants: { app: 'native' },
+        },
+        beta: {
+          env: { VITE_ENHANCED: 'enhanced' },
+          variants: { app: 'enhanced' },
+        },
       },
     })}`)
     await writeFile(path.join(cwd, 'app/vite.config.mjs'), `import matrix from ${JSON.stringify(plugin)};
@@ -125,8 +165,19 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     await writeFile(path.join(cwd, 'app/entry.mjs'), 'export const value = 1')
     await writeFile(path.join(cwd, 'app/build.mjs'), `import { build } from 'vite'; await build({ configFile: ${JSON.stringify(configFile)} });`)
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
-      projects: { app: { root: 'links/app', configFile: '../configs/vite.config.mjs', targets: { build: 'node build.mjs' } } },
-      products: { alpha: { env: { VITE_SELECTED: 'yes' }, variants: { app: 'app' } } },
+      projects: {
+        app: {
+          root: 'links/app',
+          configFile: '../configs/vite.config.mjs',
+          targets: { build: 'node build.mjs' },
+        },
+      },
+      products: {
+        alpha: {
+          env: { VITE_SELECTED: 'yes' },
+          variants: { app: 'app' },
+        },
+      },
     })}`)
     await runCli(['prepare', 'alpha'])
     const output = path.join(cwd, 'app/.matrix/types/matrix-runtime-selected.d.ts')
@@ -142,13 +193,26 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
       await writeFile(path.join(cwd, 'vite.config.mjs'), 'export default {}')
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       projects: {
-        plain: { targets: { build: 'node unused.mjs' } },
-        web: { root: 'app', targets: { build: 'node build.mjs' } },
+        plain: {
+          targets: { build: 'node unused.mjs' },
+        },
+        web: {
+          root: 'app',
+          targets: { build: 'node build.mjs' },
+        },
       },
       products: {
-        alpha: { env: { VITE_X: 'alpha' }, variants: { plain: 'plain' } },
-        gamma: { variants: { plain: 'plain' } },
-        beta: { env: { VITE_X: 'beta' }, variants: { web: 'web' } },
+        alpha: {
+          env: { VITE_X: 'alpha' },
+          variants: { plain: 'plain' },
+        },
+        gamma: {
+          variants: { plain: 'plain' },
+        },
+        beta: {
+          env: { VITE_X: 'beta' },
+          variants: { web: 'web' },
+        },
       },
     })}`)
     await writeFile(path.join(cwd, 'app/vite.config.mjs'), `import matrix from ${JSON.stringify(plugin)};
@@ -177,7 +241,11 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
       noEmit: true,
       skipLibCheck: false,
       types: [],
-      paths: { '@xova/matrix/runtime': [fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url))] },
+      paths: {
+        '@xova/matrix/runtime': [
+          fileURLToPath(new URL('../../src/runtime/index.ts', import.meta.url)),
+        ],
+      },
     })
     expect(ts.getPreEmitDiagnostics(program).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))).toEqual([])
     await rm(path.join(cwd, '.matrix'), { recursive: true })
@@ -196,12 +264,25 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
         VITE_DEFAULTED: { type: 'string', optional: true, default: 'fallback-value' },
       },
       projects: {
-        plain: { root: 'app', configFile: '../empty/vite.config.mjs', targets: { build: 'node unused.mjs' } },
-        web: { root: 'app', targets: { build: 'node build.mjs' } },
+        plain: {
+          root: 'app',
+          configFile: '../empty/vite.config.mjs',
+          targets: { build: 'node unused.mjs' },
+        },
+        web: {
+          root: 'app',
+          targets: { build: 'node build.mjs' },
+        },
       },
       products: {
-        alpha: { env: { VITE_REQUIRED: 'alpha' }, variants: { plain: 'plain' } },
-        beta: { env: { VITE_REQUIRED: 'beta' }, variants: { web: 'web' } },
+        alpha: {
+          env: { VITE_REQUIRED: 'alpha' },
+          variants: { plain: 'plain' },
+        },
+        beta: {
+          env: { VITE_REQUIRED: 'beta' },
+          variants: { web: 'web' },
+        },
       },
     })}`)
     await writeFile(path.join(cwd, 'app/vite.config.mjs'), `import matrix from ${JSON.stringify(plugin)};
@@ -242,7 +323,9 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
       },
     }`)
     await bundle({
-      entryPoints: [fileURLToPath(new URL('../../src/unplugin/rollup.ts', import.meta.url))],
+      entryPoints: [
+        fileURLToPath(new URL('../../src/unplugin/rollup.ts', import.meta.url)),
+      ],
       outfile: path.join(cwd, 'matrix-rollup.mjs'),
       bundle: true,
       packages: 'external',
@@ -292,14 +375,31 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     }
     const configure = async (aligned: boolean, overlapping = false): Promise<void> => {
       await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
-        projects: Object.fromEntries(['a', 'b'].map(name => [name, {
-          root: aligned ? (overlapping && name === 'b' ? '.' : 'app') : `configs/${name}`,
-          ...(aligned ? { configFile: `${overlapping && name === 'b' ? '' : '../'}configs/${name}/vite.config.mjs` } : {}),
-          targets: { build: 'node build.mjs' },
-        }])),
+        projects: Object.fromEntries(['a', 'b'].map(name => [
+          name,
+          {
+            root: aligned
+              ? (overlapping && name === 'b'
+                  ? '.'
+                  : 'app')
+              : `configs/${name}`,
+            ...(aligned
+              ? { configFile: `${overlapping && name === 'b'
+                  ? ''
+                  : '../'}configs/${name}/vite.config.mjs` }
+              : {}),
+            targets: { build: 'node build.mjs' },
+          },
+        ])),
         products: {
-          alpha: { env: { APP_ALPHA: 'alpha' }, variants: { web: 'a' } },
-          beta: { env: { APP_BETA: 'beta' }, variants: { web: 'b' } },
+          alpha: {
+            env: { APP_ALPHA: 'alpha' },
+            variants: { web: 'a' },
+          },
+          beta: {
+            env: { APP_BETA: 'beta' },
+            variants: { web: 'b' },
+          },
         },
       })}`)
     }
@@ -310,7 +410,11 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     expect(complete).toContain('readonly alpha?: string')
     expect(complete).toContain('readonly beta?: string')
     await configure(false)
-    for (const command of [['prepare'], ['prepare', 'alpha'], ['build', 'alpha']]) {
+    for (const command of [
+      ['prepare'],
+      ['prepare', 'alpha'],
+      ['build', 'alpha'],
+    ]) {
       await expect(runCli(command)).rejects.toThrow(/ownership.*project.root.*project.configFile/)
       expect(await readFile(output, 'utf8')).toBe(complete)
     }
@@ -341,7 +445,9 @@ describe('prepared declaration ownership', { timeout: workflowTestTimeout }, () 
     await mkdir(path.join(app, '.matrix/types'), { recursive: true })
     const first = path.join(app, '.matrix/types/matrix-runtime-first.d.ts')
     await writeFile(first, '// untouched')
-    await configure(escape === 'parent' ? '../outside/missing/runtime.d.ts' : 'redirect/missing/runtime.d.ts')
+    await configure(escape === 'parent'
+      ? '../outside/missing/runtime.d.ts'
+      : 'redirect/missing/runtime.d.ts')
     await expect(runCli(['prepare', 'alpha'])).rejects.toThrow('Cannot establish Matrix type output ownership')
     expect(await readFile(first, 'utf8')).toBe('// untouched')
     await expect(access(path.join(cwd, 'outside/missing'))).rejects.toMatchObject({ code: 'ENOENT' })

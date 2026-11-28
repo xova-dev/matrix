@@ -35,7 +35,10 @@ export async function archiveDirectory(sourceDir: string, destination: string, f
     const output = createWriteStream(temporaryDestination)
     const archive = format === 'zip'
       ? new ZipArchive()
-      : new TarArchive({ gzip: true, gzipOptions: { level: 9 } })
+      : new TarArchive({
+          gzip: true,
+          gzipOptions: { level: 9 },
+        })
     piping = pipeline(archive, output)
     archive.directory(sourceDir, false)
     await archive.finalize()

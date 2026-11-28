@@ -29,7 +29,12 @@ describe.each(paths)('$name runtime conformance', ({ host, mode }) => {
       expect(optimized.files, fixture.source).toHaveLength(1)
       expect(optimized.code, fixture.source).not.toContain('DEV_ONLY_SENTINEL')
     }
-    for (const privateValue of ['PRIVATE_SENTINEL', 'MAIN_SENTINEL', 'PRELOAD_SENTINEL', MATRIX_ENV_SCHEMA_KEY])
+    for (const privateValue of [
+      'PRIVATE_SENTINEL',
+      'MAIN_SENTINEL',
+      'PRELOAD_SENTINEL',
+      MATRIX_ENV_SCHEMA_KEY,
+    ])
       expect(optimized.code, fixture.source).not.toContain(privateValue)
   })
 

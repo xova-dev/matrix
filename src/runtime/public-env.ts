@@ -21,11 +21,18 @@ const matrixKeys = new Set([
 export function normalizeEnvPrefix(prefix: EnvPrefix | undefined): string[] {
   if (prefix === undefined)
     return ['VITE_']
-  return Array.isArray(prefix) ? prefix : [prefix]
+  return Array.isArray(prefix)
+    ? prefix
+    : [prefix]
 }
 
 export function ensureMatrixEnvPrefix(prefix: EnvPrefix | undefined): string[] {
-  return [...new Set([...normalizeEnvPrefix(prefix), 'MATRIX_'])]
+  return [
+    ...new Set([
+      ...normalizeEnvPrefix(prefix),
+      'MATRIX_',
+    ]),
+  ]
 }
 
 function publicEnvKeys(env: Record<string, unknown>, prefix: EnvPrefix | undefined = ['VITE_', 'MATRIX_']): string[] {
@@ -39,7 +46,9 @@ function publicEnvKeys(env: Record<string, unknown>, prefix: EnvPrefix | undefin
 
 function publicEnvConfigName(key: string, prefixes: string[]): string {
   const prefix = prefixes.find(candidate => key.startsWith(candidate))
-  return prefix ? camelCase(key.slice(prefix.length).toLowerCase()) : ''
+  return prefix
+    ? camelCase(key.slice(prefix.length).toLowerCase())
+    : ''
 }
 
 /** Nuxt rejects all aliases; other adapters preserve legacy untyped collision order. */
@@ -60,7 +69,10 @@ function publicConfigFields(keys: string[], prefixes: string[], schema: EnvSchem
 /** Preparation bounds exposure; only current env/schema keys participate in value selection. */
 export function resolvePublicEnvFields(env: Record<string, unknown>, prefix: EnvPrefix | undefined = ['VITE_', 'MATRIX_'], schema: EnvSchema = {}, strictPublicFields = false, preparedKeys?: string[]): { keys: string[], fields: Map<string, string> } {
   const prefixes = normalizeEnvPrefix(prefix)
-  let keys = publicEnvKeys({ ...schema, ...env }, prefixes)
+  let keys = publicEnvKeys({
+    ...schema,
+    ...env,
+  }, prefixes)
   if (preparedKeys !== undefined) {
     const allowed = new Set(preparedKeys)
     const preparedFields = publicConfigFields(preparedKeys, prefixes, schema, strictPublicFields)
@@ -76,21 +88,30 @@ export function resolvePublicEnvFields(env: Record<string, unknown>, prefix: Env
     }
     keys = keys.filter(key => allowed.has(key))
   }
-  return { keys, fields: publicConfigFields(keys, prefixes, schema, strictPublicFields) }
+  return {
+    keys,
+    fields: publicConfigFields(keys, prefixes, schema, strictPublicFields),
+  }
 }
 
 export function createPublicConfig(env: Record<string, string>, prefix: EnvPrefix | undefined = ['VITE_', 'MATRIX_'], schema: EnvSchema = {}, strictPublicFields = false, preparedKeys?: string[]): Record<string, Scalar> {
   const config: Record<string, Scalar> = {}
   const { fields } = resolvePublicEnvFields(env, prefix, schema, strictPublicFields, preparedKeys)
   for (const [name, key] of fields) {
-    const field = Object.hasOwn(schema, key) ? schema[key] : undefined
-    const value = Object.hasOwn(env, key) ? env[key] : field?.default
+    const field = Object.hasOwn(schema, key)
+      ? schema[key]
+      : undefined
+    const value = Object.hasOwn(env, key)
+      ? env[key]
+      : field?.default
     if (value === undefined) {
       if (field && !field.optional)
         throw new Error(`Missing required environment field ${key}`)
       continue
     }
-    config[name] = field ? parseEnvValue(key, field, value) : value
+    config[name] = field
+      ? parseEnvValue(key, field, value)
+      : value
   }
   return config
 }

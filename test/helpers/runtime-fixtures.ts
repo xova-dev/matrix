@@ -152,7 +152,13 @@ export const readCases: ReadCase[] = [
       const key = () => { globalThis.events.push('key'); return 'enabled'; };
       globalThis.result = [matrix.config[key()], matrix.config.unknown, matrix.config?.enabled,
         matrix.product.name.length, typeof matrix.config.toString];`,
-    value: [false, undefined, false, 'fixture-product'.length, 'function'],
+    value: [
+      false,
+      undefined,
+      false,
+      'fixture-product'.length,
+      'function',
+    ],
     events: ['key'],
   },
   {
@@ -208,7 +214,9 @@ export const readCases: ReadCase[] = [
     extension,
     source: `${prelude}
       const React = { createElement(tag, props, child) { return [tag, child]; } };
-      const label${extension === 'tsx' ? ': string' : ''} = matrix.product.name;
+      const label${extension === 'tsx'
+      ? ': string'
+      : ''} = matrix.product.name;
       if (matrix.isDevelopment) import('./dev-only.js');
       globalThis.result = <div>{label}</div>;`,
     value: ['div', 'fixture-product'],
@@ -249,18 +257,40 @@ writeCases.push({
 // Scalar instantiation intentionally covers transpile-only input: a type error
 // must not let the optimizer silently change the runtime meaning of deletion.
 const wrappers = [
-  { name: 'parentheses', wrap: (value: string, _type: string) => `(${value})` },
-  { name: 'as', wrap: (value: string, type: string) => `(${value} as ${type})` },
-  { name: 'assertion', wrap: (value: string, type: string) => `(<${type}>${value})` },
-  { name: 'non-null', wrap: (value: string, _type: string) => `(${value})!` },
-  { name: 'satisfies', wrap: (value: string, type: string) => `(${value} satisfies ${type})` },
-  { name: 'instantiation', wrap: (value: string, type: string) => `(${value})<${type}>` },
+  {
+    name: 'parentheses',
+    wrap: (value: string, _type: string) => `(${value})`,
+  },
+  {
+    name: 'as',
+    wrap: (value: string, type: string) => `(${value} as ${type})`,
+  },
+  {
+    name: 'assertion',
+    wrap: (value: string, type: string) => `(<${type}>${value})`,
+  },
+  {
+    name: 'non-null',
+    wrap: (value: string, _type: string) => `(${value})!`,
+  },
+  {
+    name: 'satisfies',
+    wrap: (value: string, type: string) => `(${value} satisfies ${type})`,
+  },
+  {
+    name: 'instantiation',
+    wrap: (value: string, type: string) => `(${value})<${type}>`,
+  },
 ]
 for (const [index, wrapper] of wrappers.entries()) {
   const inner = wrappers[(index + 1) % wrappers.length]!
   for (const nested of [false, true]) {
-    const label = nested ? `${wrapper.name}/${inner.name}` : wrapper.name
-    const wrap = (value: string, type: string): string => wrapper.wrap(nested ? inner.wrap(value, type) : value, type)
+    const label = nested
+      ? `${wrapper.name}/${inner.name}`
+      : wrapper.name
+    const wrap = (value: string, type: string): string => wrapper.wrap(nested
+      ? inner.wrap(value, type)
+      : value, type)
     readCases.push({
       name: `wrapped flags and computed write keys: ${label}`,
       extension: 'ts',
@@ -294,7 +324,10 @@ const receiverWrites = [
 for (const [index, wrapper] of wrappers.filter(wrapper => wrapper.name !== 'instantiation').entries()) {
   for (const [position, receiver] of [
     ['root', `${wrapper.wrap('matrix', 'typeof matrix')}.config`],
-    ['intermediate', wrapper.wrap('matrix.config', 'typeof matrix.config')],
+    [
+      'intermediate',
+      wrapper.wrap('matrix.config', 'typeof matrix.config'),
+    ],
   ]) {
     const label = `${wrapper.name} at ${position}`
     readCases.push({
@@ -315,7 +348,9 @@ for (const [index, wrapper] of wrappers.filter(wrapper => wrapper.name !== 'inst
     writeCases.push({
       name: `wrapped receiver write: ${label}`,
       extension: 'ts',
-      source: `${prelude} ${receiverWrites[(index + (position === 'root' ? 0 : 1)) % receiverWrites.length]!(`${receiver}.limit`)};`,
+      source: `${prelude} ${receiverWrites[(index + (position === 'root'
+        ? 0
+        : 1)) % receiverWrites.length]!(`${receiver}.limit`)};`,
     })
   }
 }

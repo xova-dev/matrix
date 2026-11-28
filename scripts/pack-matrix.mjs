@@ -1,6 +1,12 @@
 import manifest from './compatibility-matrix.json' with { type: 'json' }
 
-const nuxtLayers = ['ts-mjs', 'mjs-ts', 'explicit-candidates', 'explicit-outside', 'explicit-symlink']
+const nuxtLayers = [
+  'ts-mjs',
+  'mjs-ts',
+  'explicit-candidates',
+  'explicit-outside',
+  'explicit-symlink',
+]
 
 export function selectCompatibility(profile, compatibility = manifest) {
   if (profile === 'daily')
@@ -14,9 +20,22 @@ export function selectCompatibility(profile, compatibility = manifest) {
     const versions = [...pins].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     if (profile === 'full')
       return [host, versions]
-    if (profile === 'platform')
-      return [host, host === 'vite' ? [versions.at(-1)] : []]
-    return [host, [versions.at(-1)]]
+    if (profile === 'platform') {
+      return [
+        host,
+        host === 'vite'
+          ? [
+              versions.at(-1),
+            ]
+          : [],
+      ]
+    }
+    return [
+      host,
+      [
+        versions.at(-1),
+      ],
+    ]
   }))
   const extended = profile === 'full'
   return {
@@ -25,14 +44,24 @@ export function selectCompatibility(profile, compatibility = manifest) {
     configSelection: profile !== 'package',
     electron: {
       ...compatibility.electron,
-      combinations: profile === 'platform' ? [] : profile === 'package' ? packageElectron : compatibility.electron.combinations,
+      combinations: profile === 'platform'
+        ? []
+        : profile === 'package'
+          ? packageElectron
+          : compatibility.electron.combinations,
     },
     nuxt: {
       ...compatibility.nuxt,
-      versions: profile === 'platform' ? [] : profile === 'package' ? compatibility.nuxt.versions.slice(-1) : compatibility.nuxt.versions,
+      versions: profile === 'platform'
+        ? []
+        : profile === 'package'
+          ? compatibility.nuxt.versions.slice(-1)
+          : compatibility.nuxt.versions,
       checks: {
         extended,
-        layers: extended ? [...nuxtLayers] : [],
+        layers: extended
+          ? [...nuxtLayers]
+          : [],
       },
     },
   }
@@ -43,7 +72,9 @@ export async function runConsumers(consumers, concurrency, verify) {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 4)
     throw new Error('Package test concurrency must be an integer from 1 to 4')
   const queue = consumers.values()
-  const results = await Promise.allSettled(Array.from({ length: Math.min(concurrency, consumers.length) }, async () => {
+  const results = await Promise.allSettled(Array.from({
+    length: Math.min(concurrency, consumers.length),
+  }, async () => {
     const failures = []
     for (const consumer of queue) {
       try {

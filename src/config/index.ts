@@ -34,7 +34,10 @@ export function defineMatrixConfig<const T extends MatrixConfig>(config: T & Mat
  * ```
  */
 export function defineMatrixEnv<const T extends Record<string, EnvMap>>(environments: T): { [K in keyof T]: { env: T[K] } } {
-  return Object.fromEntries(Object.entries(environments).map(([name, env]) => [name, { env }])) as { [K in keyof T]: { env: T[K] } }
+  return Object.fromEntries(Object.entries(environments).map(([name, env]) => [
+    name,
+    { env },
+  ])) as { [K in keyof T]: { env: T[K] } }
 }
 
 /** List declared environments without applying $env layers in an isolated evaluation. */
@@ -45,17 +48,26 @@ export async function listMatrixEnvironments(options: { cwd?: string, configFile
     envName: options.envName ?? MATRIX_DEFAULTS.environment,
     discover: true,
   })
-  return [...new Set([...MATRIX_ENVIRONMENTS, ...declared])]
+  return [
+    ...new Set([
+      ...MATRIX_ENVIRONMENTS,
+      ...declared,
+    ]),
+  ]
 }
 
 function validateCommands(command: CommandTarget['command']): void {
-  const commands = Array.isArray(command) ? command : [command]
+  const commands = Array.isArray(command)
+    ? command
+    : [command]
   if (!commands.length || commands.some(command => !command.trim()))
     throw new Error('Target commands must contain non-empty commands')
 }
 
 function normalizeTarget(name: string, value: TargetConfig): NormalizedTarget {
-  const target = typeof value === 'string' || Array.isArray(value) ? { command: value } : { ...value }
+  const target = typeof value === 'string' || Array.isArray(value)
+    ? { command: value }
+    : { ...value }
   if (!target.command)
     throw new Error(`Target ${name} must define a command`)
   validateCommands(target.command)
@@ -77,8 +89,12 @@ function normalizeTarget(name: string, value: TargetConfig): NormalizedTarget {
     continuous,
     nodeEnv: target.nodeEnv ?? targetDefaults?.nodeEnv ?? 'development',
     outputDir: target.outputDir ?? MATRIX_DEFAULTS.outputDir,
-    ...(artifacts ? { artifacts } : {}),
-    dependsOn: (target.dependsOn ?? []).map(dependency => typeof dependency === 'string' ? { variant: dependency } : dependency),
+    ...(artifacts
+      ? { artifacts }
+      : {}),
+    dependsOn: (target.dependsOn ?? []).map(dependency => typeof dependency === 'string'
+      ? { variant: dependency }
+      : dependency),
   }
 }
 
@@ -87,16 +103,26 @@ function mergeTarget(base: NormalizedTarget, override: TargetOverride): Normaliz
     return normalizeTarget(base.name, override)
   const readyWhen = override.readyWhen === undefined
     ? base.readyWhen
-    : { ...base.readyWhen, ...override.readyWhen }
+    : {
+        ...base.readyWhen,
+        ...override.readyWhen,
+      }
   const artifacts = override.artifacts === undefined
     ? base.artifacts
-    : { ...(base.artifacts ?? MATRIX_DEFAULTS.artifacts), ...override.artifacts }
+    : {
+        ...(base.artifacts ?? MATRIX_DEFAULTS.artifacts),
+        ...override.artifacts,
+      }
   return normalizeTarget(base.name, {
     ...base,
     ...override,
     artifacts,
-    dependsOn: (override.dependsOn ?? base.dependsOn).map(dependency => typeof dependency === 'string' ? { variant: dependency } : dependency),
-    ...(readyWhen ? { readyWhen } : {}),
+    dependsOn: (override.dependsOn ?? base.dependsOn).map(dependency => typeof dependency === 'string'
+      ? { variant: dependency }
+      : dependency),
+    ...(readyWhen
+      ? { readyWhen }
+      : {}),
   } as CommandTarget)
 }
 
@@ -104,7 +130,15 @@ function resolveProductEnvironments(config: MatrixConfig, envName: string): Matr
   const products = Object.fromEntries(Object.entries(config.products).map(([key, product]) => {
     const { $env, ...base } = product
     const env = mergeEnv(product.env, $env?.[envName]?.env)
-    return [key, { ...base, ...(Object.keys(env).length ? { env } : {}) }]
+    return [
+      key,
+      {
+        ...base,
+        ...(Object.keys(env).length
+          ? { env }
+          : {}),
+      },
+    ]
   }))
   return { ...config, products }
 }
@@ -115,23 +149,36 @@ export function normalizeMatrixConfig(raw: MatrixConfig): { config: MatrixConfig
     if (project.prepare !== undefined)
       validateCommands(project.prepare)
   }
-  const projects = Object.fromEntries(Object.entries(raw.projects).map(([id, project]) => [id, {
-    ...project,
+  const projects = Object.fromEntries(Object.entries(raw.projects).map(([id, project]) => [
     id,
-    targets: Object.fromEntries(Object.entries(project.targets).map(([name, target]) => {
-      return [name, normalizeTarget(name, target)]
-    })),
-  }])) as Record<string, NormalizedProject>
+    {
+      ...project,
+      id,
+      targets: Object.fromEntries(Object.entries(project.targets).map(([name, target]) => {
+        return [
+          name,
+          normalizeTarget(name, target),
+        ]
+      })),
+    },
+  ])) as Record<string, NormalizedProject>
 
   const products = Object.fromEntries(Object.entries(raw.products).map(([key, product]) => {
     const variants = Object.fromEntries(Object.entries(product.variants).map(([id, value]) => {
-      const variant = typeof value === 'string' ? { project: value } : value
+      const variant = typeof value === 'string'
+        ? { project: value }
+        : value
       const project = projects[variant.project]
       if (!project)
         throw new Error(`Product ${key} variant ${id} references unknown project ${variant.project}`)
       const targets = Object.fromEntries(Object.entries(project.targets).map(([name, target]) => {
         const override = variant.targets?.[name]
-        return [name, override === undefined ? target : mergeTarget(target, override)]
+        return [
+          name,
+          override === undefined
+            ? target
+            : mergeTarget(target, override),
+        ]
       }))
       for (const [name, target] of Object.entries(variant.targets ?? {})) {
         if (!(name in targets)) {
@@ -142,16 +189,22 @@ export function normalizeMatrixConfig(raw: MatrixConfig): { config: MatrixConfig
           else throw new Error(`Variant ${key}/${id} target ${name} must define a command`)
         }
       }
-      return [id, { ...variant, id, targets } satisfies NormalizedVariant]
+      return [
+        id,
+{ ...variant, id, targets } satisfies NormalizedVariant,
+      ]
     }))
-    return [key, {
-      ...product,
-      id: product.id ?? key,
-      name: product.name ?? key,
-      slug: product.slug ?? key,
+    return [
       key,
-      variants,
-    } satisfies NormalizedProduct]
+{
+  ...product,
+  id: product.id ?? key,
+  name: product.name ?? key,
+  slug: product.slug ?? key,
+  key,
+  variants,
+} satisfies NormalizedProduct,
+    ]
   })) as Record<string, NormalizedProduct>
   return { config: raw, projects, products }
 }
@@ -176,5 +229,13 @@ export async function loadMatrixConfig(options: { cwd?: string, envName?: string
   const envName = options.envName ?? MATRIX_DEFAULTS.environment
   const loaded = await evaluateConfig({ ...options, cwd, envName })
   const config = resolveProductEnvironments(loaded.config, envName)
-  return { ...normalizeMatrixConfig(config), configFile: loaded.configFile, layers: loaded.layers, cwd, envName, externalEnv: loaded.externalEnv, dotenvKeys: loaded.dotenvKeys }
+  return {
+    ...normalizeMatrixConfig(config),
+    configFile: loaded.configFile,
+    layers: loaded.layers,
+    cwd,
+    envName,
+    externalEnv: loaded.externalEnv,
+    dotenvKeys: loaded.dotenvKeys,
+  }
 }

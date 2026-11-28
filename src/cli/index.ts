@@ -19,7 +19,11 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     return
   }
   if (args.command === CLI_COMMANDS.doctor) {
-    const loaded = await loadMatrixConfig({ ...(args.env ? { envName: args.env } : {}) })
+    const loaded = await loadMatrixConfig({
+      ...(args.env
+        ? { envName: args.env }
+        : {}),
+    })
     const diagnostics = await diagnoseWorkspace({
       config: loaded.config,
       projects: loaded.projects,
@@ -29,7 +33,16 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
       envName: loaded.envName,
     })
     for (const diagnostic of diagnostics) {
-      const message = [diagnostic.subject, `(${diagnostic.path}):`, diagnostic.message, 'Fix:', diagnostic.suggestion, ...(diagnostic.blockedTasks?.length ? [`Blocked: ${diagnostic.blockedTasks.join(', ')}`] : [])].join(' ')
+      const message = [
+        diagnostic.subject,
+        `(${diagnostic.path}):`,
+        diagnostic.message,
+        'Fix:',
+        diagnostic.suggestion,
+        ...(diagnostic.blockedTasks?.length
+          ? [`Blocked: ${diagnostic.blockedTasks.join(', ')}`]
+          : []),
+      ].join(' ')
       if (diagnostic.severity === 'error')
         consola.error(message)
       else
@@ -42,12 +55,21 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     return
   }
   if (args.command === CLI_COMMANDS.prepare) {
-    const loaded = await loadMatrixConfig({ ...(args.env ? { envName: args.env } : {}) })
+    const loaded = await loadMatrixConfig({
+      ...(args.env
+        ? { envName: args.env }
+        : {}),
+    })
     const selectedProduct = args.product ? loaded.products[args.product] : undefined
     if (args.product && !selectedProduct)
       throw new Error(`Unknown product: ${args.product}`)
-    const products = selectedProduct ? [selectedProduct] : Object.values(loaded.products)
-    const plan = createPreparationPlan({ ...loaded, productNames: products.map(product => product.key) })
+    const products = selectedProduct
+      ? [selectedProduct]
+      : Object.values(loaded.products)
+    const plan = createPreparationPlan({
+      ...loaded,
+      productNames: products.map(product => product.key),
+    })
     const report = new ExecutionReport(plan)
     let result
     try {
@@ -59,8 +81,11 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     finally {
       report.print()
     }
-    if (result.cancelled)
-      process.exitCode = result.cancelled === 'SIGINT' ? 130 : 143
+    if (result.cancelled) {
+      process.exitCode = result.cancelled === 'SIGINT'
+        ? 130
+        : 143
+    }
     return
   }
   const selection = await resolveSelection(args)
@@ -73,7 +98,14 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     const visibleEnv = (env: EnvMap): EnvMap => Object.fromEntries(Object.entries(env).filter(([key]) => declaredEnvKeys.has(key) || key.startsWith('MATRIX_') || key === 'NODE_ENV'))
     console.log(JSON.stringify({
       ...visiblePlan,
-      ...(plan.preparations ? { preparations: plan.preparations.map(step => ({ ...step, env: visibleEnv(step.env) })) } : {}),
+      ...(plan.preparations
+        ? {
+            preparations: plan.preparations.map(step => ({
+              ...step,
+              env: visibleEnv(step.env),
+            })),
+          }
+        : {}),
       tasks: plan.tasks.map(({ env, ...task }) => ({
         ...task,
         env: visibleEnv(env),
@@ -85,6 +117,9 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
   const result = await runExecutionPlan(selection.plan, {
     preparation: createPreparation(selection.loaded, selection.plan),
   })
-  if (result.cancelled)
-    process.exitCode = result.cancelled === 'SIGINT' ? 130 : 143
+  if (result.cancelled) {
+    process.exitCode = result.cancelled === 'SIGINT'
+      ? 130
+      : 143
+  }
 }

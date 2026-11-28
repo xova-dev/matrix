@@ -17,7 +17,9 @@ afterEach(async () => {
 
 // Vite always sorts Matrix's post hook after this normal plugin, independent
 // of registration order. Only the other hosts need both permutations.
-it.each((['vite', 'rollup', 'webpack'] as const).flatMap(host => (host === 'vite' ? [true] : [true, false]).map(matrixFirst => ({ host, matrixFirst }))))('$host preserves foreign resources with Matrix first: $matrixFirst', async ({ host, matrixFirst }) => {
+it.each((['vite', 'rollup', 'webpack'] as const).flatMap(host => (host === 'vite'
+  ? [true]
+  : [true, false]).map(matrixFirst => ({ host, matrixFirst }))))('$host preserves foreign resources with Matrix first: $matrixFirst', async ({ host, matrixFirst }) => {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('MATRIX_NODE_ENV', 'production')
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'matrix-host-boundary-')))
@@ -41,17 +43,30 @@ it.each((['vite', 'rollup', 'webpack'] as const).flatMap(host => (host === 'vite
   ].join('\n'))
   let code: string
   if (host === 'webpack') {
-    const plugins = [MatrixUnplugin.webpack({ types: false }), new webpack.NormalModuleReplacementPlugin(/^virtual:matrix\/runtime-other$/, path.join(root, 'foreign.js'))]
+    const plugins = [
+      MatrixUnplugin.webpack({ types: false }),
+      new webpack.NormalModuleReplacementPlugin(/^virtual:matrix\/runtime-other$/, path.join(root, 'foreign.js')),
+    ]
     await compileWebpack({
       mode: 'production',
       context: root,
       entry,
       target: 'node',
       devtool: false,
-      output: { path: path.join(root, 'out'), filename: 'entry.js' },
+      output: {
+        path: path.join(root, 'out'),
+        filename: 'entry.js',
+      },
       optimization: { minimize: false },
-      module: { rules: [{ resourceQuery: /raw/, type: 'asset/source' }, { test: /opaque\.js$/, type: 'asset/source' }] },
-      plugins: matrixFirst ? plugins : plugins.reverse(),
+      module: {
+        rules: [
+          { resourceQuery: /raw/, type: 'asset/source' },
+          { test: /opaque\.js$/, type: 'asset/source' },
+        ],
+      },
+      plugins: matrixFirst
+        ? plugins
+        : plugins.reverse(),
     })
     code = await readFile(path.join(root, 'out', 'entry.js'), 'utf8')
   }
@@ -76,8 +91,16 @@ it.each((['vite', 'rollup', 'webpack'] as const).flatMap(host => (host === 'vite
       },
     }
     if (host === 'rollup') {
-      const plugins = [MatrixUnplugin.rollup({ types: false }), owner]
-      const built = await rollup({ input: entry, plugins: matrixFirst ? plugins : plugins.reverse() })
+      const plugins = [
+        MatrixUnplugin.rollup({ types: false }),
+        owner,
+      ]
+      const built = await rollup({
+        input: entry,
+        plugins: matrixFirst
+          ? plugins
+          : plugins.reverse(),
+      })
       try {
         const output = await built.generate({ format: 'cjs' })
         code = output.output[0]!.code
@@ -87,17 +110,31 @@ it.each((['vite', 'rollup', 'webpack'] as const).flatMap(host => (host === 'vite
       }
     }
     else {
-      const plugins = [MatrixUnplugin.vite({ types: false }), owner]
+      const plugins = [
+        MatrixUnplugin.vite({ types: false }),
+        owner,
+      ]
       const built = await vite({
         root,
         configFile: false,
         envFile: false,
         publicDir: false,
         logLevel: 'silent',
-        plugins: matrixFirst ? plugins : plugins.reverse(),
-        build: { write: false, minify: false, lib: { entry, formats: ['cjs'] } },
+        plugins: matrixFirst
+          ? plugins
+          : plugins.reverse(),
+        build: {
+          write: false,
+          minify: false,
+          lib: {
+            entry,
+            formats: ['cjs'],
+          },
+        },
       })
-      const output = Array.isArray(built) ? built[0]! : built
+      const output = Array.isArray(built)
+        ? built[0]!
+        : built
       if (!('output' in output))
         throw new Error('Expected build output')
       code = output.output[0]!.code

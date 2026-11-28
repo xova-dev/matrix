@@ -2,7 +2,9 @@ import { execa } from 'execa'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { expectProcessStopped, processExists } from './process-fixture.js'
 
-vi.mock('execa', () => ({ execa: vi.fn() }))
+vi.mock('execa', () => ({
+  execa: vi.fn(),
+}))
 afterEach(() => {
   vi.mocked(execa).mockReset()
   vi.restoreAllMocks()

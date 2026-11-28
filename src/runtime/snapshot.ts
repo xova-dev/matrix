@@ -24,8 +24,12 @@ export function createMatrixRuntime(env: Record<string, string>, envPrefix: EnvP
       id: env.MATRIX_PRODUCT_ID ?? '',
       name: env.MATRIX_PRODUCT_NAME ?? '',
       slug: env.MATRIX_PRODUCT_SLUG ?? '',
-      ...(env.MATRIX_PRODUCT_APP_ID ? { appId: env.MATRIX_PRODUCT_APP_ID } : {}),
-      ...(env.MATRIX_PRODUCT_VERSION ? { version: env.MATRIX_PRODUCT_VERSION } : {}),
+      ...(env.MATRIX_PRODUCT_APP_ID
+        ? { appId: env.MATRIX_PRODUCT_APP_ID }
+        : {}),
+      ...(env.MATRIX_PRODUCT_VERSION
+        ? { version: env.MATRIX_PRODUCT_VERSION }
+        : {}),
     }),
     config: Object.freeze(createPublicConfig(env, prefixes, envSchema, strictPublicFields, preparedKeys)),
   })
@@ -35,7 +39,9 @@ function runtimeExpression(value: unknown): string {
   if (value !== null && typeof value === 'object') {
     return `{${Object.entries(value).map(([key, field]) => `[${JSON.stringify(key)}]:${runtimeExpression(field)}`).join(',')}}`
   }
-  return Object.is(value, -0) ? '-0' : JSON.stringify(value)
+  return Object.is(value, -0)
+    ? '-0'
+    : JSON.stringify(value)
 }
 
 export function runtimeModule(runtime: MatrixRuntime): string {

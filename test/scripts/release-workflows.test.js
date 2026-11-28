@@ -17,15 +17,32 @@ const config = JSON.parse(readFileSync(new URL('../../.github/xova.json', import
 it('uses one pinned toolkit revision and validates supplied local contracts', async () => {
   if (process.env.XOVA_ACTIONS_ROOT) {
     const root = resolve(process.env.XOVA_ACTIONS_ROOT)
-    const revision = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    const revision = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim()
     expect(revision, 'Local toolkit must match the pinned workflow revision').toBe(checks.jobs.quality.uses.split('@')[1])
-    for (const args of [['diff', '--quiet', '--no-ext-diff'], ['diff', '--cached', '--quiet', '--no-ext-diff']])
-      execFileSync('git', ['-C', root, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const args of [
+      ['diff', '--quiet', '--no-ext-diff'],
+      [
+        'diff',
+        '--cached',
+        '--quiet',
+        '--no-ext-diff',
+      ],
+    ]) {
+      execFileSync('git', ['-C', root, ...args], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    }
   }
   const references = []
   for (const file of readdirSync(new URL('../../.github/workflows/', import.meta.url))) {
     for (const job of Object.values(read(file.replace('.yml', '')).jobs)) {
-      for (const call of [job, ...(job.steps || [])]) {
+      for (const call of [
+        job,
+        ...(job.steps || []),
+      ]) {
         if (!call.uses?.startsWith('xova-dev/actions/'))
           continue
         const [target, revision] = call.uses.split('@')
@@ -34,7 +51,9 @@ it('uses one pinned toolkit revision and validates supplied local contracts', as
         expect(revision).toMatch(/^[0-9a-f]{40}$/)
         if (process.env.XOVA_ACTIONS_ROOT) {
           const path = target.replace('xova-dev/actions/', '')
-          const definition = parse(readFileSync(resolve(process.env.XOVA_ACTIONS_ROOT, path, ...(path.startsWith('actions/') ? ['action.yml'] : [])), 'utf8'))
+          const definition = parse(readFileSync(resolve(process.env.XOVA_ACTIONS_ROOT, path, ...(path.startsWith('actions/')
+            ? ['action.yml']
+            : [])), 'utf8'))
           const contract = definition.on?.workflow_call || definition
           for (const field of Object.keys(call.with || {})) expect(contract.inputs).toHaveProperty(field)
           for (const [field, value] of Object.entries(contract.inputs)) {
@@ -53,7 +72,13 @@ it('uses one pinned toolkit revision and validates supplied local contracts', as
     const template = readFileSync(resolve(process.env.XOVA_ACTIONS_ROOT, 'examples/matrix/publish.yml'), 'utf8').replaceAll('@v1', `@${references[0]}`)
     expect(publish).toEqual(parse(template))
     const { parseProjectConfig } = await import(pathToFileURL(resolve(process.env.XOVA_ACTIONS_ROOT, 'dist/project-config.mjs')).href)
-    for (const task of ['code', 'docs', 'release', 'recovery', 'deploy'])
+    for (const task of [
+      'code',
+      'docs',
+      'release',
+      'recovery',
+      'deploy',
+    ])
       expect(() => parseProjectConfig(config, task)).not.toThrow()
   }
 })
@@ -65,7 +90,9 @@ it('wires optional CI reuse to full product fallback and exact-source publicatio
   const lookup = publish.jobs.ci.steps.at(-1)
   expect(lookup.id).toBe('ci')
   expect(lookup.uses.split('@')[0]).toBe('xova-dev/actions/actions/checked-ci')
-  expect(lookup.with).toEqual({ 'expected-sha': expression('github.sha') })
+  expect(lookup.with).toEqual({
+    'expected-sha': expression('github.sha'),
+  })
   expect(publish.jobs.ci.outputs).toEqual({
     'source-sha': expression('steps.ci.outcome == \'success\' && steps.ci.outputs.source-sha || \'\''),
     'input-error': expression('steps.ci.outputs.input-error'),
@@ -93,8 +120,12 @@ it('gates exact-source Linux hosts and Windows contracts without default app acc
   expect(checks.jobs.quality.with['source-sha']).toBe(expression('inputs.source-sha'))
   const rows = checks.jobs.compatibility.strategy.matrix.include
   expect(rows).toHaveLength(3)
-  expect(rows.filter(row => row.profile === 'full')).toEqual([{ os: 'ubuntu-latest', node: '24.x', profile: 'full' }])
-  expect(rows.filter(row => row.os === 'windows-latest')).toEqual([{ os: 'windows-latest', node: '24.x', profile: 'platform' }])
+  expect(rows.filter(row => row.profile === 'full')).toEqual([
+    { os: 'ubuntu-latest', node: '24.x', profile: 'full' },
+  ])
+  expect(rows.filter(row => row.os === 'windows-latest')).toEqual([
+    { os: 'windows-latest', node: '24.x', profile: 'platform' },
+  ])
   expect(rows).toContainEqual({ os: 'ubuntu-latest', node: '22.18.0', profile: 'platform' })
   expect(checks.jobs.electron).toBeUndefined()
   for (const job of [checks.jobs.compatibility]) {
@@ -126,10 +157,20 @@ it('uses the runner temporary directory for installed package consumers', () => 
     for (const step of compatibility) {
       for (const key of ['TMPDIR', 'TEMP', 'TMP'])
         expect(step.env?.[key]).toBe(expression('runner.temp'))
-      const env = Object.fromEntries(Object.entries(step.env || {}).map(([key, value]) => [key, value.replaceAll(expression('runner.temp'), runnerTemporary)]))
+      const env = Object.fromEntries(Object.entries(step.env || {}).map(([key, value]) => [
+        key,
+        value.replaceAll(expression('runner.temp'), runnerTemporary),
+      ]))
       const selected = execFileSync(process.execPath, ['-e', 'process.stdout.write(require("node:os").tmpdir())'], {
         encoding: 'utf8',
-        env: { ...process.env, RUNNER_TEMP: runnerTemporary, TMPDIR: systemTemporary, TEMP: systemTemporary, TMP: systemTemporary, ...env },
+        env: {
+          ...process.env,
+          RUNNER_TEMP: runnerTemporary,
+          TMPDIR: systemTemporary,
+          TEMP: systemTemporary,
+          TMP: systemTemporary,
+          ...env,
+        },
       })
       expect(resolve(selected)).toBe(resolve(runnerTemporary))
     }
@@ -147,8 +188,18 @@ it('declares commands and documentation settings once for all four paths', () =>
     expect(config.code[field]).toContain('test/scripts/release-workflows.test.js')
   expect(config.npm['verify-command']).toBe('pnpm build')
   expect(config.npm['package-verify-command']).toBe('pnpm test:pack --profile package')
-  expect(config.docs).toMatchObject({ 'provider': 'pages', 'environment-name': 'github-pages', 'concurrency-group': 'github-pages', 'deployment-policy': 'latest-stable' })
-  for (const call of [checks.jobs.quality, ci.jobs.docs, publish.jobs.release, recover.jobs.recover]) {
+  expect(config.docs).toMatchObject({
+    'provider': 'pages',
+    'environment-name': 'github-pages',
+    'concurrency-group': 'github-pages',
+    'deployment-policy': 'latest-stable',
+  })
+  for (const call of [
+    checks.jobs.quality,
+    ci.jobs.docs,
+    publish.jobs.release,
+    recover.jobs.recover,
+  ]) {
     expect(call.with['config-file'] ?? '.github/xova.json').toBe('.github/xova.json')
     expect(call.with['docs-build-command']).toBeUndefined()
     expect(call.with['verify-command']).toBeUndefined()
@@ -161,8 +212,13 @@ it('declares commands and documentation settings once for all four paths', () =>
   expect(readdirSync(new URL('../../.github/workflows/', import.meta.url))).not.toContain('docs.yml')
   expect(ci.permissions).toEqual({ contents: 'read' })
   expect(ci.on.pull_request).toBeNull()
-  expect(ci.on.push).toEqual({ branches: ['main'] })
-  expect(ci.jobs.docs.with).toEqual({ 'kind': 'docs', 'source-sha': expression('github.sha') })
+  expect(ci.on.push).toEqual({
+    branches: ['main'],
+  })
+  expect(ci.jobs.docs.with).toEqual({
+    'kind': 'docs',
+    'source-sha': expression('github.sha'),
+  })
   for (const job of [ci.jobs.code, ci.jobs.docs]) {
     expect(job.needs).toBeUndefined()
     expect(job.if).toBeUndefined()

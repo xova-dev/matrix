@@ -26,7 +26,9 @@ export function createPackageTimings() {
       let outcome = 'failed'
       try {
         const pending = operation()
-        const result = await (rejection ? pending.catch(error => error) : pending)
+        const result = await (rejection
+          ? pending.catch(error => error)
+          : pending)
         if (rejection)
           assertNormalProcessExit(result)
         if (rejection && !(allowSuccess && result.exitCode === 0)) {

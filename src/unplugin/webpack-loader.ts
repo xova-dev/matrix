@@ -37,6 +37,8 @@ export default async function transform(this: LoaderContext<Options>, code: stri
     callback(null, result.code, combined)
   }
   catch (error) {
-    callback(error instanceof Error ? error : new Error(String(error)))
+    callback(error instanceof Error
+      ? error
+      : new Error(String(error)))
   }
 }

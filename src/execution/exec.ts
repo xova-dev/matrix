@@ -21,7 +21,9 @@ type Child = OwnedProcess
 const neverSettles: Promise<never> = new Promise(() => undefined)
 
 function raceWithInterruptions<T>(promise: Promise<T>, interruptions: Set<Promise<never>>): Promise<T> {
-  return interruptions.size ? Promise.race([promise, ...interruptions]) : promise
+  return interruptions.size
+    ? Promise.race([promise, ...interruptions])
+    : promise
 }
 
 function canConnect(host: string, port: number, timeout: number): Promise<boolean> {
@@ -73,7 +75,10 @@ async function cleanOutputDirectory(projectRoot: string, outputDir: string): Pro
 
 /** Executes tasks in plan order while respecting dependency readiness conditions. */
 export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: ExecutionReport, preparation?: ExecutionPreparation } = {}): Promise<{ children: Map<string, Child>, cancelled: false | 'SIGINT' | 'SIGTERM' }> {
-  for (const task of [...plan.tasks, ...(plan.preparations ?? [])])
+  for (const task of [
+    ...plan.tasks,
+    ...(plan.preparations ?? []),
+  ])
     delete task.env[MATRIX_TYPE_CONTRACT_KEY]
   const report = options.report ?? new ExecutionReport(plan)
   const session = new ExecutionSession()
@@ -112,12 +117,22 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
         throw controller.signal.reason
       if (error === cancellationError || error instanceof ExecutionFailure)
         throw error
-      throw report.fail(error instanceof ProjectTypePreparationError ? { ...context, project: error.project, ...(error.task ? { affectedTask: error.task } : {}) } : context, error)
+      throw report.fail(error instanceof ProjectTypePreparationError
+        ? {
+            ...context,
+            project: error.project,
+            ...(error.task
+              ? { affectedTask: error.task }
+              : {}),
+          }
+        : context, error)
     }
   }
 
   async function runCommands(task: Pick<ExecutionTask, 'id' | 'command' | 'cwd' | 'env' | 'project'> & { continuous?: boolean }, context: FailureContext, resources: ResourceClaim[]): Promise<void> {
-    const commands = Array.isArray(task.command) ? task.command : [task.command]
+    const commands = Array.isArray(task.command)
+      ? task.command
+      : [task.command]
     for (const [index, command] of commands.entries()) {
       if (cancelled)
         return
@@ -133,17 +148,24 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
         consola.info(`${task.id} [${index + 1}/${commands.length}]`)
         const env = {
           ...process.env,
-          ...Object.fromEntries(Object.entries(task.env).map(([key, value]) => [key, String(value)])),
+          ...Object.fromEntries(Object.entries(task.env).map(([key, value]) => [
+            key,
+            String(value),
+          ])),
           [MATRIX_ENV_SCHEMA_KEY]: serializeEnvSchema(plan.envSchema),
           // Do not inherit another CLI invocation's output handshake.
-          [MATRIX_TYPE_CONTRACT_KEY]: task.env[MATRIX_TYPE_CONTRACT_KEY] === undefined ? undefined : String(task.env[MATRIX_TYPE_CONTRACT_KEY]),
+          [MATRIX_TYPE_CONTRACT_KEY]: task.env[MATRIX_TYPE_CONTRACT_KEY] === undefined
+            ? undefined
+            : String(task.env[MATRIX_TYPE_CONTRACT_KEY]),
         }
         const commandError = (result: { exitCode?: number | undefined, signal?: string | undefined, code?: string | undefined }): Error => {
           if (result.exitCode !== undefined)
             return new Error(`${task.id} exited with code ${result.exitCode}`)
           if (result.signal)
             return new Error(`${task.id} exited with signal ${result.signal}`)
-          return new Error(`${task.id} could not execute command${result.code ? ` (${result.code})` : ''}`)
+          return new Error(`${task.id} could not execute command${result.code
+            ? ` (${result.code})`
+            : ''}`)
         }
         const running = await session.start(task.id, 'command', resources, (): OwnedProcess => {
           const child = startProcess({ command }, task.cwd, env)
@@ -195,14 +217,29 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
     // Shared-context preparations are created during execution, after the plan's
     // initial sanitization. Never pass an inherited CLI handshake to user setup.
     delete preparation.env[MATRIX_TYPE_CONTRACT_KEY]
-    await runCommands(preparation, { id: preparation.id, phase: 'preparation', project: preparation.project, ...(preparation.beforeTask ? { affectedTask: preparation.beforeTask } : {}) }, [{ path: preparation.cwd, access: 'write' }])
+    await runCommands(preparation, {
+      id: preparation.id,
+      phase: 'preparation',
+      project: preparation.project,
+      ...(preparation.beforeTask
+        ? { affectedTask: preparation.beforeTask }
+        : {}),
+    }, [
+      { path: preparation.cwd, access: 'write' },
+    ])
     controller.signal.throwIfAborted()
     report.complete(preparation.id)
   }
 
   async function prepare(task?: ExecutionTask): Promise<void> {
     if (options.preparation) {
-      await inPhase({ id: task?.id ?? 'prepare:types', phase: 'preparation', ...(task ? { project: task.project } : {}) }, () => options.preparation!.prepare(task, runPreparation, controller.signal, session))
+      await inPhase({
+        id: task?.id ?? 'prepare:types',
+        phase: 'preparation',
+        ...(task
+          ? { project: task.project }
+          : {}),
+      }, () => options.preparation!.prepare(task, runPreparation, controller.signal, session))
       return
     }
     for (const preparation of plan.preparations ?? []) {
@@ -240,7 +277,12 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
           const dependencyTask = plan.tasks.find(item => item.id === dependency.id)
           if (!dependencyTask)
             throw report.fail({ id: task.id, phase: 'readiness' }, new Error(`Dependency task ${dependency.id} is missing`))
-          await inPhase({ id: dependency.id, phase: 'readiness', project: dependencyTask.project, affectedTask: task.id }, () => waitReady(running.completion, dependencyTask, interruptions))
+          await inPhase({
+            id: dependency.id,
+            phase: 'readiness',
+            project: dependencyTask.project,
+            affectedTask: task.id,
+          }, () => waitReady(running.completion, dependencyTask, interruptions))
           if (cancelled)
             return { children: session.children, cancelled }
         }
@@ -255,7 +297,9 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
       ]
       if (!task.continuous && task.artifacts?.clean) {
         await inPhase({ id: task.id, phase: 'artifact handling', project: task.project }, async () => {
-          await session.use(task.id, [{ path: task.outputDir, access: 'write' }], () => cleanOutputDirectory(task.projectRoot, task.outputDir), controller.signal)
+          await session.use(task.id, [
+            { path: task.outputDir, access: 'write' },
+          ], () => cleanOutputDirectory(task.projectRoot, task.outputDir), controller.signal)
         })
       }
 
@@ -271,7 +315,10 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
         const artifacts = task.artifacts
         const artifactPath = await inPhase({ id: task.id, phase: 'artifact handling', project: task.project }, () => session.use(task.id, [
           { path: task.outputDir, access: 'write' },
-          { path: path.join(plan.artifactsRoot, task.product, plan.envName), access: 'write' },
+          {
+            path: path.join(plan.artifactsRoot, task.product, plan.envName),
+            access: 'write',
+          },
         ], () => materializeArtifact({
           sourceDir: task.outputDir,
           artifactsRoot: plan.artifactsRoot,
@@ -279,7 +326,9 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
           environment: plan.envName,
           variant: task.variant,
           projectRoot: task.projectRoot,
-          ...(task.version === undefined ? {} : { version: task.version }),
+          ...(task.version === undefined
+            ? {}
+            : { version: task.version }),
           mode: artifacts.mode,
           format: artifacts.format,
           retention: plan.artifactRetention,

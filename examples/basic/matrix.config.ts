@@ -7,9 +7,18 @@ export default defineMatrixConfig({
       typegen: false,
       targetLabels: { preview: '预览构建后的网页' },
       targets: {
-        dev: { command: 'node dev.mjs', readyWhen: { type: 'port', port: 5310 } },
-        build: { command: 'node build.mjs', artifacts: { mode: 'archive' } },
-        preview: { command: 'node preview.mjs', readyWhen: { type: 'port', port: 5311 } },
+        dev: {
+          command: 'node dev.mjs',
+          readyWhen: { type: 'port', port: 5310 },
+        },
+        build: {
+          command: 'node build.mjs',
+          artifacts: { mode: 'archive' },
+        },
+        preview: {
+          command: 'node preview.mjs',
+          readyWhen: { type: 'port', port: 5311 },
+        },
         test: 'node test.mjs',
       },
     },
@@ -17,8 +26,14 @@ export default defineMatrixConfig({
       root: './apps/desktop',
       typegen: false,
       targets: {
-        dev: { command: 'node dev.mjs', readyWhen: { type: 'port', port: 5320 } },
-        build: { command: ['node build.mjs', 'node test.mjs'], artifacts: { mode: 'move' } },
+        dev: {
+          command: 'node dev.mjs',
+          readyWhen: { type: 'port', port: 5320 },
+        },
+        build: {
+          command: ['node build.mjs', 'node test.mjs'],
+          artifacts: { mode: 'move' },
+        },
         test: 'node test.mjs',
       },
     },
@@ -46,8 +61,12 @@ export default defineMatrixConfig({
           name: 'Desktop App',
           appId: 'com.example.matrix.desktop',
           targets: {
-            dev: { dependsOn: ['web'] },
-            build: { dependsOn: ['web'] },
+            dev: {
+              dependsOn: ['web'],
+            },
+            build: {
+              dependsOn: ['web'],
+            },
           },
         },
       },

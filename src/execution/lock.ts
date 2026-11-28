@@ -105,7 +105,9 @@ export async function withExecutionLock<T>(cwd: string, action: (lease: Executio
       if (Date.now() >= deadline)
         throw new Error(`Timed out waiting for Matrix execution lock ${lock}. If ownership cannot be verified, remove this directory and its sibling ${path.basename(lock)}.*.releasing claim directories only after confirming no Matrix preparation or recovery is running. An interrupted recovery claim is never stolen automatically.`)
       try {
-        await setTimeout(50, undefined, signal ? { signal } : {})
+        await setTimeout(50, undefined, signal
+          ? { signal }
+          : {})
       }
       catch (error) {
         signal?.throwIfAborted()

@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stopProcessGroups as stopProcessTrees } from '../../src/execution/process-tree.js'
 
 // Exercise process-table and signal races without relying on the host's reaper.
-const { inspect, kill } = vi.hoisted(() => ({ inspect: vi.fn(), kill: vi.fn() }))
+const { inspect, kill } = vi.hoisted(() => ({
+  inspect: vi.fn(),
+  kill: vi.fn(),
+}))
 vi.mock('execa', () => ({ execa: inspect }))
 vi.mock('node:process', () => ({
   default: { platform: 'darwin', kill },
@@ -40,7 +43,9 @@ describe('posix process-tree completion', () => {
       .mockResolvedValue({ stdout: '101 Z\n' })
     const child = exitedChild()
     await stopProcessTrees([child])
-    expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([[-101, 'SIGTERM']])
+    expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([
+      [-101, 'SIGTERM'],
+    ])
   })
 
   it('retains a permission failure when inspection still finds a live consumer', async () => {

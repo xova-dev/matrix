@@ -24,7 +24,18 @@ for (const key of Object.keys(env)) {
 
 async function run(file, args, extraEnv = {}) {
   try {
-    return await execa(file, args, { cwd: root, env: { ...env, ...extraEnv }, extendEnv: false, all: true, timeout: 180_000, killDescendants: true, cancelSignal: controller.signal })
+    return await execa(file, args, {
+      cwd: root,
+      env: {
+        ...env,
+        ...extraEnv,
+      },
+      extendEnv: false,
+      all: true,
+      timeout: 180_000,
+      killDescendants: true,
+      cancelSignal: controller.signal,
+    })
   }
   catch (error) {
     console.error(error.all ?? error.message)
@@ -39,7 +50,9 @@ async function freePort() {
     server.listen(0, '127.0.0.1', resolve)
   })
   const port = server.address().port
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  await new Promise((resolve, reject) => server.close(error => error
+    ? reject(error)
+    : resolve()))
   return port
 }
 
@@ -75,8 +88,11 @@ async function executable(directory, product) {
       assert.equal(binaries.length, 1)
       return path.join(candidate, 'Contents/MacOS', binaries[0])
     }
-    if (entry.isFile() && entry.name === `matrix-${product}${process.platform === 'win32' ? '.exe' : ''}`)
+    if (entry.isFile() && entry.name === `matrix-${product}${process.platform === 'win32'
+      ? '.exe'
+      : ''}`) {
       return candidate
+    }
     if (entry.isDirectory()) {
       const found = await executable(candidate, product)
       if (found)
@@ -130,16 +146,32 @@ try {
     const webPid = Number(await readFile(path.join(runDirectory, `web-${product}.started`), 'utf8'))
     assert.ok(Number.isSafeInteger(webPid) && webPid > 0, 'Web start marker must contain a positive integer PID')
     assert.throws(() => process.kill(webPid, 0), { code: 'ESRCH' }, 'Web process must stop when the Desktop self-check finishes')
-    await assert.rejects(access(path.join(runDirectory, `web-${product === 'alpha' ? 'beta' : 'alpha'}.started`)), { code: 'ENOENT' })
+    await assert.rejects(access(path.join(runDirectory, `web-${product === 'alpha'
+      ? 'beta'
+      : 'alpha'}.started`)), { code: 'ENOENT' })
     prepared = await verifyPreparation(prepared, product, 'dev')
     console.log(`Development verified: ${product} loads only its Web project and releases its processes.`)
   }
 
   // Same checkout, shared desktop staging directory, alternating products/environments.
-  for (const [product, environment] of [['alpha', 'staging'], ['beta', 'production'], ['alpha', 'production']]) {
+  for (const [product, environment] of [
+    ['alpha', 'staging'],
+    ['beta', 'production'],
+    ['alpha', 'production'],
+  ]) {
     const destination = path.join(root, 'artifacts', product, environment)
-    const before = await readdir(destination).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error))
-    await run(process.execPath, [cli, 'build', product, '-v', 'desktop', '-e', environment])
+    const before = await readdir(destination).catch(error => error.code === 'ENOENT'
+      ? []
+      : Promise.reject(error))
+    await run(process.execPath, [
+      cli,
+      'build',
+      product,
+      '-v',
+      'desktop',
+      '-e',
+      environment,
+    ])
     await verifyProductionModules(path.join(root, 'apps/desktop/dist/app'))
     await run('pnpm', ['run', 'check:types'])
     const created = (await readdir(destination)).filter(name => !before.includes(name))
@@ -148,7 +180,13 @@ try {
     assert.ok(binary, 'Unpacked application executable is missing')
     const output = path.join(reports, `${product}-${environment}.json`)
     // Deliberately pass conflicting host values: packaged resources must remain authoritative.
-    const result = await run(binary, ['--no-sandbox'], { EXAMPLE_SMOKE_OUTPUT: output, MATRIX_PRODUCT_KEY: 'wrong-product', VITE_API_BASE: 'wrong-api', MAIN_VITE_SCOPE_VALUE: 'wrong-main', PRELOAD_VITE_SCOPE_VALUE: '999' })
+    const result = await run(binary, ['--no-sandbox'], {
+      EXAMPLE_SMOKE_OUTPUT: output,
+      MATRIX_PRODUCT_KEY: 'wrong-product',
+      VITE_API_BASE: 'wrong-api',
+      MAIN_VITE_SCOPE_VALUE: 'wrong-main',
+      PRELOAD_VITE_SCOPE_VALUE: '999',
+    })
     await verifyReport(output, result, product, environment, true)
     prepared = await verifyPreparation(prepared, product, 'build')
     console.log(`Packaged application verified: ${product} / ${environment}.`)

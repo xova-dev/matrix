@@ -25,7 +25,9 @@ interface PlanErrorContext {
 /** Preserve the failing task through recursive dependency planning without exposing values. */
 export class ExecutionPlanError extends Error {
   constructor(error: unknown, readonly context: PlanErrorContext) {
-    super(error instanceof Error ? error.message : 'Unable to create execution plan.', { cause: error })
+    super(error instanceof Error
+      ? error.message
+      : 'Unable to create execution plan.', { cause: error })
   }
 }
 
@@ -46,8 +48,11 @@ export function projectPreparation(input: PreparationPlanInput, projectName: str
 
 function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], preparations: ProjectPreparation[]): ExecutionPlan {
   const contexts: Record<string, NonNullable<ExecutionPlan['contexts']>[string]> = {}
-  for (const task of tasks)
-    contexts[task.id] = Object.freeze({ env: Object.freeze({ ...task.env }) })
+  for (const task of tasks) {
+    contexts[task.id] = Object.freeze({
+      env: Object.freeze({ ...task.env }),
+    })
+  }
   // Host collection can visit products that were not selected as tasks. Capture
   // their inputs now too, without discovering hosts or resolving physical roots.
   // Defer failures so an unused project cannot prevent a native target running.
@@ -66,9 +71,13 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
             projectRoot: resolveFilesystemPath(input.cwd, input.projects[variant.project]!.root ?? MATRIX_DEFAULTS.projectRoot),
             externalEnv: input.externalEnv ?? currentProcessEnv(),
             targetName,
-            nodeEnv: variant.targets[targetName]?.nodeEnv ?? (targetName === 'dev' ? 'development' : 'production'),
+            nodeEnv: variant.targets[targetName]?.nodeEnv ?? (targetName === 'dev'
+              ? 'development'
+              : 'production'),
           })
-          contexts[id] = Object.freeze({ env: Object.freeze({ ...context.env }) })
+          contexts[id] = Object.freeze({
+            env: Object.freeze({ ...context.env }),
+          })
         }
         catch (error) {
           contexts[id] = Object.freeze({ error })
@@ -78,10 +87,14 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
   }
   return {
     contexts: Object.freeze(contexts),
-    ...(input.config.envSchema ? { envSchema: input.config.envSchema } : {}),
+    ...(input.config.envSchema
+      ? { envSchema: input.config.envSchema }
+      : {}),
     envName: input.envName,
     tasks,
-    ...(preparations.length ? { preparations } : {}),
+    ...(preparations.length
+      ? { preparations }
+      : {}),
     artifactsRoot: resolveFilesystemPath(input.cwd, input.config.artifacts?.root ?? MATRIX_DEFAULTS.artifactsRoot),
     artifactRetention: input.config.artifacts?.retention?.keep ?? MATRIX_DEFAULTS.artifacts.retention,
   }
@@ -107,8 +120,11 @@ export function createPreparationPlan(input: PreparationPlanInput): ExecutionPla
       }
     }
   }
-  if (preparations.size)
-    plan.preparations = [...preparations.values()]
+  if (preparations.size) {
+    plan.preparations = [
+      ...preparations.values(),
+    ]
+  }
   return plan
 }
 
@@ -125,7 +141,12 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
   const ordered: ExecutionTask[] = []
 
   const addTask = (productName: string, variantName: string, targetName: string): ExecutionTask => {
-    const context: PlanErrorContext = { product: productName, variant: variantName, target: targetName, kind: 'dependency' }
+    const context: PlanErrorContext = {
+      product: productName,
+      variant: variantName,
+      target: targetName,
+      kind: 'dependency',
+    }
     try {
       const id = `${productName}:${variantName}:${targetName}`
       const existing = tasks.get(id)
@@ -136,7 +157,10 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
         const cycle = stack.slice(stack.indexOf(id))
         // Rotate, rather than sort, to preserve directed edges and distinguish overlapping cycles.
         const first = cycle.indexOf([...cycle].sort()[0]!)
-        context.cycle = [...cycle.slice(first), ...cycle.slice(0, first)]
+        context.cycle = [
+          ...cycle.slice(first),
+          ...cycle.slice(0, first),
+        ]
         throw new Error(`Dependency cycle detected at ${id}`)
       }
 
@@ -164,7 +188,10 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
         if (!dependencyTarget)
           throw new Error(`Variant ${productName}/${dependency.variant} has no target ${dependencyTargetName}`)
         const dependencyTask = addTask(productName, dependency.variant, dependencyTargetName)
-        return { id: dependencyTask.id, condition: dependencyCondition(dependency, dependencyTarget) }
+        return {
+          id: dependencyTask.id,
+          condition: dependencyCondition(dependency, dependencyTarget),
+        }
       })
       visiting.delete(id)
       delete context.dependencyIndex
@@ -201,14 +228,22 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
         target: targetName,
         name: identity.name,
         slug: identity.slug,
-        ...(identity.appId ? { appId: identity.appId } : {}),
-        ...(version === undefined ? {} : { version }),
+        ...(identity.appId
+          ? { appId: identity.appId }
+          : {}),
+        ...(version === undefined
+          ? {}
+          : { version }),
         command: target.command,
         cwd: projectRoot,
         env: identity.env,
         continuous: target.continuous,
-        ...(target.artifacts ? { artifacts: target.artifacts } : {}),
-        ...(target.readyWhen ? { readyWhen: target.readyWhen } : {}),
+        ...(target.artifacts
+          ? { artifacts: target.artifacts }
+          : {}),
+        ...(target.readyWhen
+          ? { readyWhen: target.readyWhen }
+          : {}),
         outputDir: resolveFilesystemPath(projectRoot, target.outputDir),
         dependsOn: dependencyTasks,
       }
@@ -232,11 +267,15 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     const product = input.products[productName]
     if (!product)
       throw new Error(`Unknown product: ${productName}`)
-    const selected = input.variantNames?.length ? input.variantNames : Object.keys(product.variants)
+    const selected = input.variantNames?.length
+      ? input.variantNames
+      : Object.keys(product.variants)
     for (const variantName of selected) addTask(productName, variantName, input.target)
   }
 
-  return executionPlan(input, ordered, [...preparations.values()])
+  return executionPlan(input, ordered, [
+    ...preparations.values(),
+  ])
 }
 
 /** Validates every configured product, variant, and target without starting any process. */

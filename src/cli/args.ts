@@ -2,7 +2,12 @@ import type { ArgsDef } from 'citty'
 import { parseArgs as parseNodeArgs } from 'node:util'
 import { defineCommand, renderUsage } from 'citty'
 
-export const CLI_COMMANDS = { help: 'help', plan: 'plan', doctor: 'doctor', prepare: 'prepare' } as const
+export const CLI_COMMANDS = {
+  help: 'help',
+  plan: 'plan',
+  doctor: 'doctor',
+  prepare: 'prepare',
+} as const
 
 export interface Args {
   command?: string
@@ -15,7 +20,12 @@ export interface Args {
 
 const options = {
   product: { type: 'string', short: 'p', description: 'Product key (alternative to the second positional argument)' },
-  variant: { type: 'string', short: 'v', multiple: true, description: 'Comma-separated variants; repeatable. Defaults to all variants' },
+  variant: {
+    type: 'string',
+    short: 'v',
+    multiple: true,
+    description: 'Comma-separated variants; repeatable. Defaults to all variants',
+  },
   env: { type: 'string', short: 'e', description: 'Configuration environment; defaults from the target' },
   target: { type: 'string', short: 't', description: 'Target for plan or --product' },
   help: { type: 'boolean', short: 'h', description: 'Show help without loading configuration' },
@@ -24,7 +34,10 @@ const options = {
 const definition = {
   action: { type: 'positional', required: false, description: 'Configured target, plan, doctor, prepare, or help' },
   name: { type: 'positional', required: false, description: 'Product key' },
-  ...Object.fromEntries(Object.entries(options).map(([name, option]) => [name, { type: option.type, alias: option.short, description: option.description }])),
+  ...Object.fromEntries(Object.entries(options).map(([name, option]) => [
+    name,
+    { type: option.type, alias: option.short, description: option.description },
+  ])),
 } satisfies ArgsDef
 
 const command = defineCommand({
@@ -56,7 +69,13 @@ export async function cliHelp(): Promise<string> {
 
 /** Node owns argument parsing; Matrix validates only its selection semantics. */
 export function parseArgs(argv: string[]): Args {
-  const { values, positionals, tokens } = parseNodeArgs({ args: argv, options, strict: true, allowPositionals: true, tokens: true })
+  const { values, positionals, tokens } = parseNodeArgs({
+    args: argv,
+    options,
+    strict: true,
+    allowPositionals: true,
+    tokens: true,
+  })
   const seen = new Set<string>()
   const variants: string[] = []
   for (const token of tokens) {
@@ -88,12 +107,24 @@ export function parseArgs(argv: string[]): Args {
   if (variants.some(name => !name))
     throw new Error('Option --variant contains an empty variant name')
   return {
-    ...(command ? { command } : {}),
-    ...(product || values.product ? { product: product ?? values.product! } : {}),
-    variants: [...new Set(variants)],
-    ...(values.env ? { env: values.env } : {}),
-    ...(values.target ? { target: values.target } : {}),
-    ...(values.help ? { help: true } : {}),
+    ...(command
+      ? { command }
+      : {}),
+    ...(product || values.product
+      ? { product: product ?? values.product! }
+      : {}),
+    variants: [
+      ...new Set(variants),
+    ],
+    ...(values.env
+      ? { env: values.env }
+      : {}),
+    ...(values.target
+      ? { target: values.target }
+      : {}),
+    ...(values.help
+      ? { help: true }
+      : {}),
   }
 }
 

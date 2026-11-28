@@ -43,7 +43,9 @@ export class ExecutionSession {
   }
 
   get services(): Promise<void>[] {
-    return this.activities.flatMap(command => command.service && command.state !== 'released' ? [command.service] : [])
+    return this.activities.flatMap(command => command.service && command.state !== 'released'
+      ? [command.service]
+      : [])
   }
 
   command(id: string): RunningCommand | undefined {
@@ -60,7 +62,13 @@ export class ExecutionSession {
         && (containsPath(owned.path, resource.path) || containsPath(resource.path, owned.path)))))
     if (conflict)
       throw new Error(`Cannot acquire resources for ${id} while ${conflict.id} is using the same or an overlapping project directory. Use isolated project roots or stop the running target.`)
-    const activity: Activity = { id, kind, resources, state: 'owned', completion: Promise.resolve() }
+    const activity: Activity = {
+      id,
+      kind,
+      resources,
+      state: 'owned',
+      completion: Promise.resolve(),
+    }
     this.activities.push(activity)
     return activity
   }
@@ -116,7 +124,9 @@ export class ExecutionSession {
         this.drain(owned)
       // Join any cleanup already started by normal command completion. Never
       // launch a competing cleanup or release the lock while one is still active.
-      await settleAll([...new Set(this.activities.map(command => command.cleanup ?? command.completion))].map(cleanup => () => cleanup))
+      await settleAll([
+        ...new Set(this.activities.map(command => command.cleanup ?? command.completion)),
+      ].map(cleanup => () => cleanup))
     })()
     void this.shutdown.catch(() => undefined)
     return this.shutdown

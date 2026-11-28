@@ -17,7 +17,9 @@ export async function resolveNuxtHost(root: string): Promise<{ entry: string, ki
   const manifest = require.resolve('nuxt/package.json')
   type Export = string | { import: string }
   const metadata = JSON.parse(await readFile(manifest, 'utf8')) as { exports: { '.': Export, './kit': Export } }
-  const resolveExport = (value: Export): string => path.resolve(path.dirname(manifest), typeof value === 'string' ? value : value.import)
+  const resolveExport = (value: Export): string => path.resolve(path.dirname(manifest), typeof value === 'string'
+    ? value
+    : value.import)
   const entry = resolveExport(metadata.exports['.'])
   const kit = await import(pathToFileURL(resolveExport(metadata.exports['./kit'])).href) as typeof import('nuxt/kit')
   return { entry, kit }

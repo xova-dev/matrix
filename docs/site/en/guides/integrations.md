@@ -28,7 +28,10 @@ import { defineMatrixConfig } from '@xova/matrix'
 
 export default defineMatrixConfig({
   projects: {
-    web: { typegen: false, targets: { dev: 'vite', build: 'vite build' } },
+    web: {
+      typegen: false,
+      targets: { dev: 'vite', build: 'vite build' }
+    },
   },
   products: {
     app: {
@@ -50,7 +53,9 @@ import matrix from '@xova/matrix/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [matrix()],
+  plugins: [
+    matrix()
+  ],
 })
 ```
 
@@ -204,7 +209,10 @@ With Vite and the official `@vitejs/plugin-vue`, Matrix also optimizes compiled 
 For esbuild, only the file namespace is eligible; import attributes and non-script loaders are left to their owners. Register any required source-loading plugins **before Matrix**. Their files keep the immutable runtime fallback; Matrix can still inline other files they do not own. Registering Matrix first is unsupported when a later loader must process the same source, because esbuild accepts the first returned contents instead of chaining loaders:
 
 ```ts
-plugins: [customSourceLoader(), matrix()]
+plugins: [
+  customSourceLoader(),
+  matrix()
+]
 ```
 
 For complex loader combinations, use `matrix({ inline: false })` to disable Matrix's source transforms. This option applies to all adapters and defaults to `true`; virtual modules, public-field and scope boundaries, frozen snapshots, and type generation remain unchanged. Matrix no longer reports writes at build time, but runtime freezing still prevents mutation. Removal of development branches and exclusive chunks is no longer guaranteed. With this option, esbuild does not register Matrix's source loader, so `plugins: [matrix({ inline: false }), customSourceLoader()]` is supported; ordering among other plugins still follows the host's rules.
@@ -225,10 +233,14 @@ import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    plugins: [matrix({ scope: 'main' })],
+    plugins: [
+      matrix({ scope: 'main' })
+    ],
   },
   preload: {
-    plugins: [matrix({ scope: 'preload' })],
+    plugins: [
+      matrix({ scope: 'preload' })
+    ],
   },
 })
 ```

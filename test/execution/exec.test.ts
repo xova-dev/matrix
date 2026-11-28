@@ -49,11 +49,16 @@ function task(id: string, command: string, overrides: Partial<ExecutionTask> = {
   }
 }
 
-const scriptCommand = [process.execPath, fileURLToPath(new URL('../fixtures/exec-child.cjs', import.meta.url))]
+const scriptCommand = [
+  process.execPath,
+  fileURLToPath(new URL('../fixtures/exec-child.cjs', import.meta.url)),
+]
   .map(value => `"${value}"`)
   .join(' ')
   // Keep a real shell parent on POSIX, including shells that otherwise exec the last command.
-  + (process.platform === 'win32' ? '' : '; exit $?')
+  + (process.platform === 'win32'
+    ? ''
+    : '; exit $?')
 
 function scriptedTask(id: string, script: string, overrides: Partial<ExecutionTask> = {}): ExecutionTask {
   return task(id, scriptCommand, {
@@ -66,7 +71,12 @@ function scriptedTask(id: string, script: string, overrides: Partial<ExecutionTa
 }
 
 function plan(tasks: ExecutionTask[]): ExecutionPlan {
-  return { envName: 'development', tasks, artifactsRoot: process.cwd(), artifactRetention: 5 }
+  return {
+    envName: 'development',
+    tasks,
+    artifactsRoot: process.cwd(),
+    artifactRetention: 5,
+  }
 }
 
 async function freePort(): Promise<number> {
@@ -80,7 +90,9 @@ async function freePort(): Promise<number> {
     throw new Error('Failed to allocate a test port')
   const port = address.port
   await new Promise<void>((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve())
+    server.close(error => error
+      ? reject(error)
+      : resolve())
   })
   return port
 }
@@ -147,7 +159,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const second = scriptedTask('app:second:dev', 'setTimeout(() => require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "yes"), 150)', {
       continuous: true,
       env: { MATRIX_TEST_MARKER: marker },
-      dependsOn: [{ id: first.id, condition: 'completed' }],
+      dependsOn: [
+        { id: first.id, condition: 'completed' },
+      ],
     })
     const result = await runExecutionPlan(plan([first, second]))
     expect(result.cancelled).toBe(false)
@@ -185,7 +199,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
 
   it('reports native command startup failures without dumping the subprocess error command', async () => {
     const cwd = await temporaryDirectory('matrix-exec-spawn-')
-    const missing = scriptedTask('app:missing:test', 'process.exit(0)', { cwd: path.join(cwd, 'missing') })
+    const missing = scriptedTask('app:missing:test', 'process.exit(0)', {
+      cwd: path.join(cwd, 'missing'),
+    })
     missing.command = `${scriptCommand.replace('; exit $?', '')} --password=spawn-secret-fixture`
 
     await expect(runExecutionPlan(plan([missing]))).rejects.toThrow('ENOENT')
@@ -206,7 +222,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       cwd,
       env: { MATRIX_TEST_MARKER: marker },
     })
-    await expect(runExecutionPlan(plan([command]))).rejects.toThrow(kind === 'file' ? 'not a directory' : 'ENOENT')
+    await expect(runExecutionPlan(plan([command]))).rejects.toThrow(kind === 'file'
+      ? 'not a directory'
+      : 'ENOENT')
     expect(existsSync(marker)).toBe(false)
     expect(summary()).toContain('app:invalid:test: failed')
     expect(summary()).toContain('command, project project, step 1/1')
@@ -222,7 +240,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const target = scriptedTask('app:target:test', 'require("node:fs").writeFileSync("target", process.cwd())', { cwd })
     await runExecutionPlan({
       ...plan([setup, target]),
-      preparations: [{ ...prepared, beforeTask: target.id }],
+      preparations: [
+        { ...prepared, beforeTask: target.id },
+      ],
     })
     expect(await fs.realpath(await fs.readFile(path.join(cwd, 'prepared'), 'utf8'))).toBe(await fs.realpath(cwd))
     expect(await fs.realpath(await fs.readFile(path.join(cwd, 'target'), 'utf8'))).toBe(await fs.realpath(cwd))
@@ -236,7 +256,14 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     })
     await expect(runExecutionPlan({
       ...plan([command]),
-      preparations: [{ ...command, id: 'prepare:project', cwd: path.join(root, 'missing'), beforeTask: command.id }],
+      preparations: [
+        {
+          ...command,
+          id: 'prepare:project',
+          cwd: path.join(root, 'missing'),
+          beforeTask: command.id,
+        },
+      ],
     })).rejects.toThrow('ENOENT')
     expect(existsSync(marker)).toBe(false)
     expect(summary()).toContain('preparation, project project')
@@ -250,7 +277,10 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       cwd,
       env: { MATRIX_TEST_MARKER: marker },
     })
-    const listeners = { SIGINT: process.listenerCount('SIGINT'), SIGTERM: process.listenerCount('SIGTERM') }
+    const listeners = {
+      SIGINT: process.listenerCount('SIGINT'),
+      SIGTERM: process.listenerCount('SIGTERM'),
+    }
     const check = holdDirectoryCheck(cwd)
     const execution = runExecutionPlan(plan([command]), undefined, check.release)
     await check.entered
@@ -258,7 +288,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     check.release()
     const result = await execution
     // On regression, wait for the real escaped child before checking its side effect.
-    await Promise.allSettled([...result.children.values()].map(child => child.result))
+    await Promise.allSettled([
+      ...result.children.values(),
+    ].map(child => child.result))
     expect(existsSync(marker)).toBe(false)
     expect(result.children.size).toBe(0)
     expect(result.cancelled).toBe(signal)
@@ -280,12 +312,19 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       'const fs = require("node:fs")',
       'fs.watch(process.cwd(), () => { if (fs.existsSync(process.env.MATRIX_TEST_EXIT)) process.exit(9) })',
       'fs.writeFileSync(process.env.MATRIX_TEST_READY, String(process.pid))',
-    ].join('\n'), { cwd, continuous: true, env: { MATRIX_TEST_READY: ready, MATRIX_TEST_EXIT: exit } })
+    ].join('\n'), {
+      cwd,
+      continuous: true,
+      env: { MATRIX_TEST_READY: ready, MATRIX_TEST_EXIT: exit },
+    })
     const target = scriptedTask('app:target:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "ran")', {
       cwd: targetRoot,
       env: { MATRIX_TEST_MARKER: marker },
     })
-    const listeners = { SIGINT: process.listenerCount('SIGINT'), SIGTERM: process.listenerCount('SIGTERM') }
+    const listeners = {
+      SIGINT: process.listenerCount('SIGINT'),
+      SIGTERM: process.listenerCount('SIGTERM'),
+    }
     const check = holdDirectoryCheck(targetRoot)
     let targetSignal!: AbortSignal
     const execution = runExecutionPlan(plan([service, target]), {
@@ -320,7 +359,10 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       outputDir: path.join(cwd, 'missing'),
       artifacts: { mode: 'archive', format: 'zip', clean: false },
     })
-    await expect(runExecutionPlan(plan([missing, scriptedTask('app:next:test', 'process.exit(0)')])))
+    await expect(runExecutionPlan(plan([
+      missing,
+      scriptedTask('app:next:test', 'process.exit(0)'),
+    ])))
       .rejects
       .toThrow('Artifact source directory does not exist')
     expect(summary()).toContain('app:web:build: failed')
@@ -342,7 +384,12 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     await expect(fs.stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it.skipIf(process.platform === 'win32').each(['target', 'prepare', 'ready', 'service'])('force-stops a stubborn child during %s cancellation (POSIX)', async (phase) => {
+  it.skipIf(process.platform === 'win32').each([
+    'target',
+    'prepare',
+    'ready',
+    'service',
+  ])('force-stops a stubborn child during %s cancellation (POSIX)', async (phase) => {
     const cwd = await temporaryDirectory('matrix-exec-stubborn-')
     const ready = path.join(cwd, 'ready.pid')
     const marker = path.join(cwd, 'next-started')
@@ -356,15 +403,39 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     ].join(String.fromCharCode(10)), {
       continuous,
       env: { MATRIX_TEST_READY: ready },
-      ...(phase === 'ready' ? { readyWhen: { type: 'port' as const, port: await freePort(), timeout: 60_000 } } : {}),
+      ...(phase === 'ready'
+        ? {
+            readyWhen: { type: 'port' as const, port: await freePort(), timeout: 60_000 },
+          }
+        : {}),
     })
     const next = scriptedTask('app:next:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
       env: { MATRIX_TEST_MARKER: marker },
-      ...(phase === 'ready' ? { dependsOn: [{ id: runningTask.id, condition: 'ready' as const }] } : {}),
+      ...(phase === 'ready'
+        ? {
+            dependsOn: [
+              { id: runningTask.id, condition: 'ready' as const },
+            ],
+          }
+        : {}),
     })
     const executionPlan = phase === 'prepare'
-      ? { ...plan([next]), preparations: [{ id: 'prepare:project', project: 'project', command: runningTask.command, cwd, env: runningTask.env, beforeTask: next.id }] }
-      : plan(phase === 'service' ? [runningTask] : [runningTask, next])
+      ? {
+          ...plan([next]),
+          preparations: [
+            {
+              id: 'prepare:project',
+              project: 'project',
+              command: runningTask.command,
+              cwd,
+              env: runningTask.env,
+              beforeTask: next.id,
+            },
+          ],
+        }
+      : plan(phase === 'service'
+          ? [runningTask]
+          : [runningTask, next])
     let completed = false
     let pid: number | undefined
     const execution = runExecutionPlan(executionPlan, undefined, () => {
@@ -381,7 +452,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     void execution.catch(() => undefined)
     await waitForFile(ready)
     pid = Number(await fs.readFile(ready, 'utf8'))
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     process.emit('SIGINT')
     await vi.advanceTimersByTimeAsync(29_999)
     expect(completed).toBe(false)
@@ -403,8 +476,12 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const running = scriptedTask('app:running:test', [
       'require("node:fs").writeFileSync(process.env.MATRIX_TEST_READY, String(process.pid))',
       'setInterval(() => {}, 1000)',
-    ].join(String.fromCharCode(10)), { env: { MATRIX_TEST_READY: ready } })
-    const next = scriptedTask('app:next:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', { env: { MATRIX_TEST_MARKER: nextMarker } })
+    ].join(String.fromCharCode(10)), {
+      env: { MATRIX_TEST_READY: ready },
+    })
+    const next = scriptedTask('app:next:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
+      env: { MATRIX_TEST_MARKER: nextMarker },
+    })
     const execution = runExecutionPlan(plan([running, next]))
     await waitForFile(ready)
     const pid = Number(await fs.readFile(ready, 'utf8'))
@@ -424,7 +501,10 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       'process.on("SIGTERM", () => {})',
       'setInterval(() => {}, 1000)',
       'require("node:fs").writeFileSync(process.env.MATRIX_TEST_READY, String(process.pid))',
-    ].join(String.fromCharCode(10)), { continuous: true, env: { MATRIX_TEST_READY: file } }))
+    ].join(String.fromCharCode(10)), {
+      continuous: true,
+      env: { MATRIX_TEST_READY: file },
+    }))
     const listeners = process.listenerCount('SIGINT')
     const execution = runExecutionPlan(plan(tasks))
     void execution.catch(() => undefined)
@@ -435,7 +515,11 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     vi.stubEnv('PATH', cwd) // No ps binary: exercise the real spawn failure boundary.
     process.emit('SIGINT')
     await expect(execution).rejects.toMatchObject({
-      errors: [expect.objectContaining({ message: 'Execution cancelled' }), expect.objectContaining({ code: 'ENOENT' }), expect.objectContaining({ code: 'ENOENT' })],
+      errors: [
+        expect.objectContaining({ message: 'Execution cancelled' }),
+        expect.objectContaining({ code: 'ENOENT' }),
+        expect.objectContaining({ code: 'ENOENT' }),
+      ],
     })
     // No retry here: failure must not be reported before cleanup has finished.
     for (const pid of pids)
@@ -455,7 +539,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
       fs.writeFileSync(process.env.MATRIX_TEST_READY, String(child.pid));
       setInterval(() => { if (fs.existsSync(process.env.MATRIX_TEST_PROCEED)) process.exit(7); }, 10);
-    `, { env: { MATRIX_TEST_READY: ready, MATRIX_TEST_PROCEED: proceed } })
+    `, {
+      env: { MATRIX_TEST_READY: ready, MATRIX_TEST_PROCEED: proceed },
+    })
     const execution = runExecutionPlan(plan([command]))
     void execution.catch(() => undefined)
     await waitForFile(ready)
@@ -508,7 +594,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const running = scriptedTask('app:running:test', `
       require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(descendant)}], { stdio: 'ignore', env: process.env });
       setInterval(() => {}, 1000);
-    `, { env: { MATRIX_TEST_READY: ready } })
+    `, {
+      env: { MATRIX_TEST_READY: ready },
+    })
     const execution = runExecutionPlan(plan([running]))
     void execution.catch(() => undefined)
     await waitForFile(ready)
@@ -537,7 +625,10 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
       artifacts: { mode: 'archive', format: 'zip', clean: true },
     })
 
-    await runExecutionPlan({ ...plan([build]), artifactsRoot })
+    await runExecutionPlan({
+      ...plan([build]),
+      artifactsRoot,
+    })
 
     await expect(fs.stat(staleOutput)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(fs.readFile(freshOutput, 'utf8')).resolves.toBe('fresh')
@@ -576,12 +667,16 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const dependency = scriptedTask('app:dependency:test', [
       'const fs = require("node:fs")',
       'setTimeout(() => fs.appendFileSync(process.env.MATRIX_TEST_MARKER, "dependency" + String.fromCharCode(10)), 50)',
-    ].join(String.fromCharCode(10)), { env: { MATRIX_TEST_MARKER: marker } })
+    ].join(String.fromCharCode(10)), {
+      env: { MATRIX_TEST_MARKER: marker },
+    })
     const dependent = scriptedTask('app:dependent:test', [
       'require("node:fs").appendFileSync(process.env.MATRIX_TEST_MARKER, "dependent" + String.fromCharCode(10))',
     ].join(String.fromCharCode(10)), {
       env: { MATRIX_TEST_MARKER: marker },
-      dependsOn: [{ id: dependency.id, condition: 'completed' }],
+      dependsOn: [
+        { id: dependency.id, condition: 'completed' },
+      ],
     })
 
     await runExecutionPlan(plan([dependency, dependent]))
@@ -595,7 +690,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const dependency = scriptedTask('app:dependency:test', 'process.exit(7)')
     const dependent = scriptedTask('app:dependent:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
       env: { MATRIX_TEST_MARKER: marker },
-      dependsOn: [{ id: dependency.id, condition: 'completed' }],
+      dependsOn: [
+        { id: dependency.id, condition: 'completed' },
+      ],
     })
 
     await expect(runExecutionPlan(plan([dependency, dependent])))
@@ -619,11 +716,18 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     ].join(String.fromCharCode(10)), {
       continuous: true,
       env: { MATRIX_TEST_PORT: port, MATRIX_TEST_MARKER: marker },
-      readyWhen: { type: 'port', host: '127.0.0.1', port, timeout: fixtureReadyTimeout },
+      readyWhen: {
+        type: 'port',
+        host: '127.0.0.1',
+        port,
+        timeout: fixtureReadyTimeout,
+      },
     })
     const dependent = scriptedTask('app:dependent:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
       env: { MATRIX_TEST_MARKER: marker },
-      dependsOn: [{ id: service.id, condition: 'ready' }],
+      dependsOn: [
+        { id: service.id, condition: 'ready' },
+      ],
     })
 
     await runExecutionPlan(plan([service, dependent]))
@@ -637,10 +741,17 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const port = await freePort()
     const service = scriptedTask('app:service:test', 'setTimeout(() => process.exit(0), 150)', {
       continuous: true,
-      readyWhen: { type: 'port', host: '127.0.0.1', port, timeout: fixtureReadyTimeout },
+      readyWhen: {
+        type: 'port',
+        host: '127.0.0.1',
+        port,
+        timeout: fixtureReadyTimeout,
+      },
     })
     const dependent = scriptedTask('app:dependent:test', 'process.exit(0)', {
-      dependsOn: [{ id: service.id, condition: 'ready' }],
+      dependsOn: [
+        { id: service.id, condition: 'ready' },
+      ],
     })
 
     await expect(runExecutionPlan(plan([service, dependent])))
@@ -655,10 +766,17 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const port = await freePort()
     const service = scriptedTask('app:service:test', 'setTimeout(() => process.exit(0), 500)', {
       continuous: true,
-      readyWhen: { type: 'port', host: '127.0.0.1', port, timeout: 25 },
+      readyWhen: {
+        type: 'port',
+        host: '127.0.0.1',
+        port,
+        timeout: 25,
+      },
     })
     const dependent = scriptedTask('app:dependent:test', 'process.exit(0)', {
-      dependsOn: [{ id: service.id, condition: 'ready' }],
+      dependsOn: [
+        { id: service.id, condition: 'ready' },
+      ],
     })
     await expect(runExecutionPlan(plan([service, dependent])))
       .rejects
@@ -673,7 +791,9 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     const service = scriptedTask('app:service:test', 'setTimeout(() => process.exit(9), 50)', {
       continuous: true,
     })
-    const longRunningTask = scriptedTask('app:long-running:test', 'setTimeout(() => require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "done"), 5_000)', { env: { MATRIX_TEST_MARKER: marker } })
+    const longRunningTask = scriptedTask('app:long-running:test', 'setTimeout(() => require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "done"), 5_000)', {
+      env: { MATRIX_TEST_MARKER: marker },
+    })
 
     await expect(runExecutionPlan(plan([service, longRunningTask])))
       .rejects

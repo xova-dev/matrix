@@ -41,7 +41,11 @@ export default {
       },
     },
   },
-  products: { app: { variants: { desktop: 'desktop' } } },
+  products: {
+    app: {
+      variants: { desktop: 'desktop' }
+    }
+  },
 }
 ```
 
@@ -81,7 +85,10 @@ Windows 通过系统自带 Windows PowerShell/.NET 使用内核 Job Object；系
 import { defineMatrixConfig } from '@xova/matrix'
 
 export default defineMatrixConfig({
-  artifacts: { root: './artifacts', retention: { keep: 3 } },
+  artifacts: {
+    root: './artifacts',
+    retention: { keep: 3 }
+  },
   projects: {
     web: {
       root: './apps/web',
@@ -94,7 +101,12 @@ export default defineMatrixConfig({
       },
     },
   },
-  products: { app: { version: '1.0.0', variants: { web: 'web' } } },
+  products: {
+    app: {
+      version: '1.0.0',
+      variants: { web: 'web' }
+    }
+  },
 })
 ```
 

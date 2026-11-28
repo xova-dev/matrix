@@ -5,10 +5,16 @@ import { createExecutionPlan, validateExecutionGraph } from '../../src/execution
 describe('matrix plan', () => {
   it('normalizes shorthand targets and variants and applies suffixes', () => {
     const { config, products } = normalizeMatrixConfig({
-      suffixes: { test: { name: '（测试）', appId: '-test' } },
+      suffixes: {
+        test: { name: '（测试）', appId: '-test' },
+      },
       projects: {
-        web: { targets: { dev: 'vite', build: 'vite build', preview: 'vite preview' } },
-        desktop: { targets: { dev: 'electron', build: 'electron-builder' } },
+        web: {
+          targets: { dev: 'vite', build: 'vite build', preview: 'vite preview' },
+        },
+        desktop: {
+          targets: { dev: 'electron', build: 'electron-builder' },
+        },
       },
       products: {
         classroom: {
@@ -18,15 +24,31 @@ describe('matrix plan', () => {
             desktop: {
               project: 'desktop',
               targets: {
-                dev: { dependsOn: [{ variant: 'web' }] },
-                build: { dependsOn: [{ variant: 'web' }] },
+                dev: {
+                  dependsOn: [
+                    { variant: 'web' },
+                  ],
+                },
+                build: {
+                  dependsOn: [
+                    { variant: 'web' },
+                  ],
+                },
               },
             },
           },
         },
       },
     })
-    const plan = createExecutionPlan({ config, projects: { web: {}, desktop: {} }, products, cwd: process.cwd(), productNames: ['classroom'], target: 'dev', envName: 'test' })
+    const plan = createExecutionPlan({
+      config,
+      projects: { web: {}, desktop: {} },
+      products,
+      cwd: process.cwd(),
+      productNames: ['classroom'],
+      target: 'dev',
+      envName: 'test',
+    })
     expect(products.classroom?.variants.web?.targets.dev?.continuous).toBe(true)
     expect(products.classroom?.variants.web?.targets.preview?.continuous).toBe(true)
     expect(plan.tasks.map(task => task.id)).toEqual(['classroom:web:dev', 'classroom:desktop:dev'])
@@ -52,19 +74,45 @@ describe('matrix plan', () => {
   it('scopes dependencies to the selected target and applies target overrides deeply', () => {
     const { config, products } = normalizeMatrixConfig({
       projects: {
-        web: { targets: { build: { command: 'web-build' } } },
-        desktop: { targets: { build: { command: 'desktop-build', artifacts: { mode: 'archive' } } } },
+        web: {
+          targets: {
+            build: { command: 'web-build' },
+          },
+        },
+        desktop: {
+          targets: {
+            build: {
+              command: 'desktop-build',
+              artifacts: { mode: 'archive' },
+            },
+          },
+        },
       },
       products: {
         app: {
           variants: {
             web: 'web',
-            desktop: { project: 'desktop', targets: { build: { dependsOn: ['web'] } } },
+            desktop: {
+              project: 'desktop',
+              targets: {
+                build: {
+                  dependsOn: ['web'],
+                },
+              },
+            },
           },
         },
       },
     })
-    const plan = createExecutionPlan({ config, projects: { web: {}, desktop: {} }, products, cwd: process.cwd(), productNames: ['app'], target: 'build', envName: 'development' })
+    const plan = createExecutionPlan({
+      config,
+      projects: { web: {}, desktop: {} },
+      products,
+      cwd: process.cwd(),
+      productNames: ['app'],
+      target: 'build',
+      envName: 'development',
+    })
     expect(plan.tasks.map(task => task.id)).toEqual(['app:web:build', 'app:desktop:build'])
     expect(plan.tasks[1]?.command).toBe('desktop-build')
     expect(plan.tasks[1]?.artifacts?.mode).toBe('archive')
@@ -73,8 +121,19 @@ describe('matrix plan', () => {
   it('merges environment layers with external values taking precedence', () => {
     const { config, products } = normalizeMatrixConfig({
       env: { SOURCE: 'matrix', SHARED: 'base', MODE_ONLY: 'yes' },
-      projects: { web: { targets: { dev: { command: 'vite' } } } },
-      products: { app: { env: { PRODUCT_ONLY: 'yes', SHARED: 'product' }, variants: { web: 'web' } } },
+      projects: {
+        web: {
+          targets: {
+            dev: { command: 'vite' },
+          },
+        },
+      },
+      products: {
+        app: {
+          env: { PRODUCT_ONLY: 'yes', SHARED: 'product' },
+          variants: { web: 'web' },
+        },
+      },
     })
     const plan = createExecutionPlan({
       config,
@@ -86,13 +145,26 @@ describe('matrix plan', () => {
       target: 'dev',
       envName: 'test',
     })
-    expect(plan.tasks[0]?.env).toMatchObject({ SOURCE: 'matrix', SHARED: 'shell', MODE_ONLY: 'yes', PRODUCT_ONLY: 'yes', EXTERNAL_ONLY: 'yes', MATRIX_ENV_NAME: 'test' })
+    expect(plan.tasks[0]?.env).toMatchObject({
+      SOURCE: 'matrix',
+      SHARED: 'shell',
+      MODE_ONLY: 'yes',
+      PRODUCT_ONLY: 'yes',
+      EXTERNAL_ONLY: 'yes',
+      MATRIX_ENV_NAME: 'test',
+    })
   })
 
   it('resolves identity overrides before applying suffixes and protects Matrix identity fields', () => {
     const { config, products } = normalizeMatrixConfig({
-      suffixes: { test: { name: '（测试）', slug: '-test', appId: '-test' } },
-      projects: { desktop: { targets: { build: 'desktop-build' } } },
+      suffixes: {
+        test: { name: '（测试）', slug: '-test', appId: '-test' },
+      },
+      projects: {
+        desktop: {
+          targets: { build: 'desktop-build' },
+        },
+      },
       products: {
         classroom: {
           appId: 'com.example.classroom',
@@ -132,43 +204,91 @@ describe('matrix plan', () => {
   it('validates dependencies for every configured target', () => {
     const { config, projects, products } = normalizeMatrixConfig({
       projects: {
-        web: { targets: { build: 'web-build' } },
-        desktop: { targets: { build: 'desktop-build' } },
+        web: {
+          targets: { build: 'web-build' },
+        },
+        desktop: {
+          targets: { build: 'desktop-build' },
+        },
       },
       products: {
         app: {
           variants: {
             web: 'web',
-            desktop: { project: 'desktop', targets: { build: { dependsOn: ['web'] } } },
+            desktop: {
+              project: 'desktop',
+              targets: {
+                build: {
+                  dependsOn: ['web'],
+                },
+              },
+            },
           },
         },
       },
     })
 
-    expect(() => validateExecutionGraph({ config, projects, products, cwd: process.cwd(), envName: 'production' })).not.toThrow()
+    expect(() => validateExecutionGraph({
+      config,
+      projects,
+      products,
+      cwd: process.cwd(),
+      envName: 'production',
+    })).not.toThrow()
   })
 
   it('rejects unknown dependency variants during graph validation', () => {
     const { config, projects, products } = normalizeMatrixConfig({
-      projects: { web: { targets: { build: 'web-build' } } },
+      projects: {
+        web: {
+          targets: { build: 'web-build' },
+        },
+      },
       products: {
         app: {
           variants: {
-            web: { project: 'web', targets: { build: { dependsOn: ['missing'] } } },
+            web: {
+              project: 'web',
+              targets: {
+                build: {
+                  dependsOn: ['missing'],
+                },
+              },
+            },
           },
         },
       },
     })
 
-    expect(() => validateExecutionGraph({ config, projects, products, cwd: process.cwd(), envName: 'production' }))
+    expect(() => validateExecutionGraph({
+      config,
+      projects,
+      products,
+      cwd: process.cwd(),
+      envName: 'production',
+    }))
       .toThrow('Unknown dependency variant app/missing')
   })
 
   it('rejects dependency cycles during graph validation', () => {
     const { config, projects, products } = normalizeMatrixConfig({
       projects: {
-        first: { targets: { build: { command: 'first-build', dependsOn: ['second'] } } },
-        second: { targets: { build: { command: 'second-build', dependsOn: ['first'] } } },
+        first: {
+          targets: {
+            build: {
+              command: 'first-build',
+              dependsOn: ['second'],
+            },
+          },
+        },
+        second: {
+          targets: {
+            build: {
+              command: 'second-build',
+              dependsOn: ['first'],
+            },
+          },
+        },
       },
       products: {
         app: {
@@ -177,7 +297,13 @@ describe('matrix plan', () => {
       },
     })
 
-    expect(() => validateExecutionGraph({ config, projects, products, cwd: process.cwd(), envName: 'production' }))
+    expect(() => validateExecutionGraph({
+      config,
+      projects,
+      products,
+      cwd: process.cwd(),
+      envName: 'production',
+    }))
       .toThrow('Dependency cycle detected at app:first:build')
   })
 })

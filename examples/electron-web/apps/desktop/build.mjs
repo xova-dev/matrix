@@ -23,7 +23,12 @@ await cp(resolve(process.env.WEB_DIST_DIR), path.join(staging, 'web'), { recursi
 await cp('dist/main', path.join(staging, 'main'), { recursive: true })
 await cp('dist/preload', path.join(staging, 'preload'), { recursive: true })
 const base = JSON.parse(await readFile('package.json', 'utf8'))
-await writeFile(path.join(staging, 'package.json'), JSON.stringify({ ...base, name: `matrix-${metadata.product}`, productName: metadata.name, main: 'main/index.js' }))
+await writeFile(path.join(staging, 'package.json'), JSON.stringify({
+  ...base,
+  name: `matrix-${metadata.product}`,
+  productName: metadata.name,
+  main: 'main/index.js',
+}))
 await build({
   targets: Platform.current().createTarget('dir'),
   publish: 'never',
@@ -32,7 +37,10 @@ await build({
     productName: metadata.name,
     executableName: `matrix-${metadata.product}`,
     electronVersion: require('electron/package.json').version,
-    directories: { app: staging, output: resolve('release') },
+    directories: {
+      app: staging,
+      output: resolve('release'),
+    },
     files: ['**/*'],
     asar: true,
     npmRebuild: false,

@@ -40,7 +40,10 @@ it.each(['vite', 'rollup'] as const)('%s composes upstream and Matrix maps back 
         return
       const output = new MagicString(code)
       output.prepend('// generated upstream line one\n// generated upstream line two\n')
-      return { code: output.toString(), map: output.generateMap({ source: id, includeContent: true, hires: true }).toString() }
+      return {
+        code: output.toString(),
+        map: output.generateMap({ source: id, includeContent: true, hires: true }).toString(),
+      }
     },
   }
   const built = await (async () => {
@@ -51,21 +54,36 @@ it.each(['vite', 'rollup'] as const)('%s composes upstream and Matrix maps back 
         envFile: false,
         publicDir: false,
         logLevel: 'silent',
-        plugins: [upstream, MatrixUnplugin.vite({ types: false })],
+        plugins: [
+          upstream,
+          MatrixUnplugin.vite({ types: false }),
+        ],
         build: {
           write: false,
           minify: false,
           sourcemap: true,
-          lib: { entry, formats: ['cjs'], fileName: () => 'entry.cjs' },
+          lib: {
+            entry,
+            formats: ['cjs'],
+            fileName: () => 'entry.cjs',
+          },
           outDir: path.dirname(outputFile),
         },
       })
-      const output = Array.isArray(result) ? result[0]! : result
+      const output = Array.isArray(result)
+        ? result[0]!
+        : result
       if (!('output' in output))
         throw new Error('Expected Vite output')
       return output
     }
-    const bundle = await rollup({ input: entry, plugins: [upstream, MatrixUnplugin.rollup({ types: false })] })
+    const bundle = await rollup({
+      input: entry,
+      plugins: [
+        upstream,
+        MatrixUnplugin.rollup({ types: false }),
+      ],
+    })
     try {
       return await bundle.generate({ format: 'cjs', file: outputFile, sourcemap: true })
     }
@@ -86,7 +104,10 @@ it.each(['vite', 'rollup'] as const)('%s composes upstream and Matrix maps back 
   const map = new SourceMap(JSON.parse(chunk.map.toString()))
   // Check both the first statement after the collapsed multiline read and a
   // nonzero original column; a line-only map or an uncomposed map cannot pass.
-  for (const [token, line, column] of [['globalThis.result', 3, 0], ['throw new Error', 4, 2]] as const) {
+  for (const [token, line, column] of [
+    ['globalThis.result', 3, 0],
+    ['throw new Error', 4, 2],
+  ] as const) {
     const offset = chunk.code.indexOf(token)
     expect(offset).toBeGreaterThanOrEqual(0)
     const prefix = chunk.code.slice(0, offset).split('\n')

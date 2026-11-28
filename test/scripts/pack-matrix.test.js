@@ -24,25 +24,44 @@ it('preserves all manifest versions and full config regressions', () => {
   expect({ ...full, nuxt }).toEqual(compatibility)
   expect(configSelection).toBe(true)
   expect(checks.extended).toBe(true)
-  expect(checks.layers).toEqual(['ts-mjs', 'mjs-ts', 'explicit-candidates', 'explicit-outside', 'explicit-symlink'])
+  expect(checks.layers).toEqual([
+    'ts-mjs',
+    'mjs-ts',
+    'explicit-candidates',
+    'explicit-outside',
+    'explicit-symlink',
+  ])
   expect(() => selectCompatibility('typo')).toThrow('Unknown compatibility profile')
   expect(() => selectCompatibility('daily')).toThrow('Use full for compatibility or package for tarball acceptance')
 })
 
 it('selects a real consumer of every host for package acceptance without repeating version and config matrices', () => {
   const selected = selectCompatibility('package')
-  for (const [host, pins] of Object.entries(compatibility.hosts))
-    expect(selected.hosts[host]).toEqual([pins.at(-1)])
-  expect(selected.electron.combinations).toMatchObject([{ package: true }])
+  for (const [host, pins] of Object.entries(compatibility.hosts)) {
+    expect(selected.hosts[host]).toEqual([
+      pins.at(-1),
+    ])
+  }
+  expect(selected.electron.combinations).toMatchObject([
+    { package: true },
+  ])
   expect(selected.nuxt.versions).toEqual(compatibility.nuxt.versions.slice(-1))
   expect(selected.configSelection).toBe(false)
   expect(selected.nuxt.checks).toEqual({ extended: false, layers: [] })
 })
 
 it('keeps the marked Electron combination when a historical combination is appended', () => {
-  const marked = { electron: '45.0.0', electronVite: '6.0.0', vite: '8.0.0', package: true }
+  const marked = {
+    electron: '45.0.0',
+    electronVite: '6.0.0',
+    vite: '8.0.0',
+    package: true,
+  }
   const historical = { electron: '44.0.0', electronVite: '5.0.0', vite: '7.0.0' }
-  const electron = { ...compatibility.electron, combinations: [marked, historical] }
+  const electron = {
+    ...compatibility.electron,
+    combinations: [marked, historical],
+  }
   expect(selectCompatibility('package', { ...compatibility, electron }).electron.combinations).toEqual([marked])
 })
 
@@ -55,14 +74,20 @@ it.each([0, 2])('rejects a manifest with %i Electron combinations marked for pac
 it('keeps manifest pins ordered and unique for native config boundary fixtures', () => {
   for (const pins of Object.values(compatibility.hosts)) {
     expect(pins.length).toBeGreaterThan(1)
-    expect(pins).toEqual([...new Set(pins)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
+    expect(pins).toEqual([
+      ...new Set(pins),
+    ].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
   }
 })
 
 it('writes distinct Electron consumers even when combinations share Vite', async () => {
   const root = path.join(await temporaryDirectory('matrix-electron-combinations-'), 'workspace')
   const host = { electron: '44.0.0', electronVite: '5.0.0', vite: '7.0.0' }
-  const combinations = [host, { ...host, electron: '45.0.0' }, { ...host, electronVite: '6.0.0' }]
+  const combinations = [
+    host,
+    { ...host, electron: '45.0.0' },
+    { ...host, electronVite: '6.0.0' },
+  ]
   const consumers = writeViteWorkspace('matrix.tgz', root, {
     ...compatibility,
     hosts: { vite: [] },
@@ -79,7 +104,9 @@ it('writes distinct Electron consumers even when combinations share Vite', async
 
 it('selects one real Vite consumer without repeated framework matrices for platform contracts', () => {
   const selected = selectCompatibility('platform')
-  expect(selected.hosts.vite).toEqual([compatibility.hosts.vite.at(-1)])
+  expect(selected.hosts.vite).toEqual([
+    compatibility.hosts.vite.at(-1),
+  ])
   expect(Object.values(selected.hosts).flat()).toHaveLength(1)
   expect(selected.electron.combinations).toEqual([])
   expect(selected.nuxt.versions).toEqual([])

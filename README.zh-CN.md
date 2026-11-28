@@ -46,7 +46,10 @@ export default defineMatrixConfig({
       root: './apps/web',
       targets: {
         dev: 'vite',
-        build: { command: 'vite build', artifacts: { mode: 'archive' } },
+        build: {
+          command: 'vite build',
+          artifacts: { mode: 'archive' }
+        },
         preview: 'vite preview',
       },
     },

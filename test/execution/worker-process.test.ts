@@ -19,7 +19,9 @@ async function reply(worker: OwnedWorker, signal: AbortSignal): Promise<any[]> {
   const controller = new AbortController()
   try {
     return await Promise.race([
-      once(worker.messages, 'message', { signal: AbortSignal.any([signal, controller.signal]) }),
+      once(worker.messages, 'message', {
+        signal: AbortSignal.any([signal, controller.signal]),
+      }),
       worker.result.then(() => { throw new Error('Worker exited before replying') }),
     ])
   }
@@ -59,12 +61,19 @@ describe('owned worker transport', { timeout: processTestTimeout }, () => {
         console.log(JSON.stringify({ worker: input, coordinator: readFileSync(0, 'utf8') }));
       } finally { await worker.dispose(); }
     `
-    const command = await resources.acquire(() => ({ child: execa(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', loader], {
-      cwd: root,
-      input: 'reserved for targets',
-      timeout: 25_000,
-      killDescendants: true,
-    }) }), async ({ child }) => {
+    const command = await resources.acquire(() => ({
+      child: execa(process.execPath, [
+        '--experimental-transform-types',
+        '--input-type=module',
+        '-e',
+        loader,
+      ], {
+        cwd: root,
+        input: 'reserved for targets',
+        timeout: 25_000,
+        killDescendants: true,
+      }),
+    }), async ({ child }) => {
       child.kill('SIGKILL')
       await child.catch(() => undefined)
     })
@@ -115,7 +124,10 @@ describe('owned worker transport', { timeout: processTestTimeout }, () => {
     const { worker, disposal } = await resources.acquire(() => {
       const worker = startWorker(pathToFileURL(file), root, env)
       worker.messages.on('error', () => {})
-      return { worker, disposal: worker.dispose() }
+      return {
+        worker,
+        disposal: worker.dispose(),
+      }
     }, ({ worker }) => worker.dispose())
     await disposal
     await expect(worker.result).resolves.toEqual({ signal: 'SIGTERM' })
@@ -142,7 +154,9 @@ describe('owned worker transport', { timeout: processTestTimeout }, () => {
     worker.messages.send(failure)
     if (failure === 'timeout')
       cancellation.abort(new Error('test timeout'))
-    await expect(unanswered).rejects.toThrow(failure === 'exit' ? 'Worker exited before replying' : /abort/i)
+    await expect(unanswered).rejects.toThrow(failure === 'exit'
+      ? 'Worker exited before replying'
+      : /abort/i)
     await resources.dispose()
     expect(processExists(pid)).toBe(false)
     expect(worker.messages.connected).toBe(false)

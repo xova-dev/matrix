@@ -96,12 +96,20 @@ import { defineMatrixConfig, defineMatrixEnv } from '@xova/matrix'
 
 export default defineMatrixConfig({
   envSchema: {
-    VITE_RENDERER_MODE: { type: 'enum', values: ['remote', 'bundled'], default: 'remote' },
+    VITE_RENDERER_MODE: {
+      type: 'enum',
+      values: ['remote', 'bundled'],
+      default: 'remote'
+    },
     VITE_CLOUD_SUBMISSION_ENABLED: { type: 'boolean', default: false },
     VITE_RETRY_COUNT: { type: 'number', default: 3 },
     VITE_LABEL: { type: 'string', optional: true },
   },
-  projects: { web: { targets: { build: 'vite build' } } },
+  projects: {
+    web: {
+      targets: { build: 'vite build' }
+    }
+  },
   products: {
     app: {
       env: { VITE_RENDERER_MODE: 'bundled' },

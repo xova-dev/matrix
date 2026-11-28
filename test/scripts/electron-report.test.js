@@ -13,27 +13,52 @@ async function launch(report) {
   const directory = await temporaryDirectory('matrix electron report-')
   const output = join(directory, 'report.json')
   // A real command can exit successfully despite failing to produce a usable report.
-  const result = await execa(process.execPath, ['--input-type=module', '-e', `
+  const result = await execa(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `
     import { writeFileSync } from 'node:fs'
     console.log('wrapper: execution succeeded')
     console.error('electron: diagnostic from stderr')
-    ${report === undefined ? '' : `writeFileSync(process.argv[1], ${JSON.stringify(report)})`}
-  `, output], { all: true, env: { MATRIX_REPORT_TEST_SECRET: 'private-env-not-output' } })
+    ${report === undefined
+      ? ''
+      : `writeFileSync(process.argv[1], ${JSON.stringify(report)})`}
+  `,
+    output,
+  ], {
+    all: true,
+    env: { MATRIX_REPORT_TEST_SECRET: 'private-env-not-output' },
+  })
   return { output, result }
 }
 
 function report(product, environment, packaged) {
-  const suffix = environment === 'production' ? '' : environment === 'development' ? '-dev' : '-staging'
+  const suffix = environment === 'production'
+    ? ''
+    : environment === 'development'
+      ? '-dev'
+      : '-staging'
   const snapshot = scope => ({
     product: { key: product },
     environment,
     isDevelopment: !packaged,
     config: {
       enabled: false,
-      retryCount: product === 'alpha' ? 2 : 3,
+      retryCount: product === 'alpha'
+        ? 2
+        : 3,
       apiBase: `https://${product}${suffix}.example.test`,
-      ...(scope === 'main' ? { mainOnly: true, scopeValue: `${product}-main` } : {}),
-      ...(scope === 'preload' ? { preloadOnly: true, scopeValue: product === 'alpha' ? 101 : 202 } : {}),
+      ...(scope === 'main'
+        ? { mainOnly: true, scopeValue: `${product}-main` }
+        : {}),
+      ...(scope === 'preload'
+        ? {
+            preloadOnly: true,
+            scopeValue: product === 'alpha'
+              ? 101
+              : 202,
+          }
+        : {}),
     },
   })
   return {
@@ -41,7 +66,10 @@ function report(product, environment, packaged) {
     metadata: { product, appId: `dev.matrix.${product}` },
     main: snapshot('main'),
     preload: snapshot('preload'),
-    runtime: { ...snapshot('renderer'), page: product },
+    runtime: {
+      ...snapshot('renderer'),
+      page: product,
+    },
   }
 }
 

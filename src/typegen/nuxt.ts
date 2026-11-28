@@ -14,12 +14,20 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
     ? await import(new URL('../nuxt/host.ts', import.meta.url).href)
     : await import('../nuxt/host.js')) as typeof import('../nuxt/host.js')
   const { entry, kit } = await resolveNuxtHost(root)
-  const asURL = (value: string): URL => value.startsWith('file:') ? new URL(value) : pathToFileURL(value)
-  const builder = kit.resolveModule('@nuxt/vite-builder', { url: pathToFileURL(entry) })
-  const { resolveConfig } = await import(asURL(kit.resolveModule('vite', { url: asURL(builder) })).href) as typeof import('vite')
+  const asURL = (value: string): URL => value.startsWith('file:')
+    ? new URL(value)
+    : pathToFileURL(value)
+  const builder = kit.resolveModule('@nuxt/vite-builder', {
+    url: pathToFileURL(entry),
+  })
+  const { resolveConfig } = await import(asURL(kit.resolveModule('vite', {
+    url: asURL(builder),
+  })).href) as typeof import('vite')
   let nativeLoader: typeof import('c12') | undefined
   if (request.host.explicit) {
-    const kitManifest = kit.resolveModule('@nuxt/kit/package.json', { url: pathToFileURL(entry) })
+    const kitManifest = kit.resolveModule('@nuxt/kit/package.json', {
+      url: pathToFileURL(entry),
+    })
     const metadata = JSON.parse(await readFile(kitManifest, 'utf8')) as { dependencies?: Record<string, string> }
     if (metadata.dependencies?.c12)
       nativeLoader = await import(pathToFileURL(createRequire(kitManifest).resolve('c12')).href) as typeof import('c12')
@@ -35,13 +43,27 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
         if (source !== '.' || context.cwd !== root)
           return
         if (nativeLoader) {
-          const options: LoadConfigOptions = { ...context as LoadConfigOptions, cwd: root, configFile: request.host.configFile, extend: false, rcFile: false, globalRc: false, dotenv: false, configFileRequired: true }
+          const options: LoadConfigOptions = {
+            ...context as LoadConfigOptions,
+            cwd: root,
+            configFile: request.host.configFile,
+            extend: false,
+            rcFile: false,
+            globalRc: false,
+            dotenv: false,
+            configFileRequired: true,
+          }
           delete options.resolve
           delete options.overrides
           delete options.defaults
           delete options.defaultConfig
           const selected = await nativeLoader.loadConfig(options)
-          return { config: selected.config, cwd: root, configFile: selected.configFile!, ...(selected.meta && { meta: selected.meta }) }
+          return {
+            config: selected.config,
+            cwd: root,
+            configFile: selected.configFile!,
+            ...(selected.meta && { meta: selected.meta }),
+          }
         }
         // New Kit bundles c12. Its public raw snapshot preserves that exact
         // loader's env/function semantics without leaking schema defaults.
@@ -53,14 +75,21 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
           globalRc: false,
           dotenv: false,
           ...(context.import && { import: context.import }),
-          resolve: source => source === '.' ? undefined : { config: {} },
+          resolve: source => source === '.'
+            ? undefined
+            : { config: {} },
           onConfigResolved: (result) => { selected = result },
         })
         if (!selected?.configFile)
           throw new Error('Nuxt Kit did not provide the selected root configuration')
         const configFile = selected.configFile
         const meta = selected.layers.find(layer => layer.configFile === configFile)?.meta
-        return { config: selected.rawConfig, cwd: root, configFile, ...(meta && { meta }) }
+        return {
+          config: selected.rawConfig,
+          cwd: root,
+          configFile,
+          ...(meta && { meta }),
+        }
       },
     }),
   })
@@ -108,7 +137,13 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
     }
     catch (error) {
       failure = failure
-        ? new Error(`${failure instanceof Error ? failure.message : String(failure)}; Nuxt close failed: ${error instanceof Error ? error.message : String(error)}`, { cause: new AggregateError([failure, error], 'Nuxt preparation and cleanup failed') })
+        ? new Error(`${failure instanceof Error
+            ? failure.message
+            : String(failure)}; Nuxt close failed: ${error instanceof Error
+            ? error.message
+            : String(error)}`, {
+            cause: new AggregateError([failure, error], 'Nuxt preparation and cleanup failed'),
+          })
         : error
     }
     process.removeListener('SIGTERM', terminate)

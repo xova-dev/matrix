@@ -28,8 +28,12 @@ function inlineSourceMap(comments: readonly Comment[]): SourceMapInput | null | 
   if (!inline)
     return null
   try {
-    const map = JSON.parse(inline[1] ? Buffer.from(inline[2]!, 'base64').toString('utf8') : decodeURIComponent(inline[2]!))
-    return map && typeof map === 'object' ? map as SourceMapInput : null
+    const map = JSON.parse(inline[1]
+      ? Buffer.from(inline[2]!, 'base64').toString('utf8')
+      : decodeURIComponent(inline[2]!))
+    return map && typeof map === 'object'
+      ? map as SourceMapInput
+      : null
   }
   catch {
     return null
@@ -38,7 +42,16 @@ function inlineSourceMap(comments: readonly Comment[]): SourceMapInput | null | 
 
 /** Esbuild has first-owner loaders, not a chain of source transforms. */
 export function setupMatrixEsbuildTransform(build: PluginBuild, runtimeId: string, snapshot: () => MatrixRuntime): void {
-  const defaults: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx' }
+  const defaults: Record<string, Loader> = {
+    '.js': 'js',
+    '.mjs': 'js',
+    '.cjs': 'js',
+    '.jsx': 'jsx',
+    '.ts': 'ts',
+    '.mts': 'ts',
+    '.cts': 'ts',
+    '.tsx': 'tsx',
+  }
   build.onLoad({ filter: /\.[cm]?[jt]sx?$/, namespace: 'file' }, async (args) => {
     // Foreign namespaces, resource queries and attributes retain their owners.
     if (args.suffix || (args.with && Object.keys(args.with).length))
@@ -66,7 +79,9 @@ export function setupMatrixEsbuildTransform(build: PluginBuild, runtimeId: strin
       try {
         // The loader form resolves relative upstream sources/sourceRoot against
         // this input file, not against the eventual bundle's output directory.
-        map = remapping(map, (_source, context) => context.depth === 1 ? upstream : null).toString()
+        map = remapping(map, (_source, context) => context.depth === 1
+          ? upstream
+          : null).toString()
       }
       catch {
         // Invalid maps must not silently become plausible but incorrect maps.

@@ -3,36 +3,112 @@ import { parseArgs, validateCliArgs } from '../../src/cli/args.js'
 
 describe('cli argument parsing', () => {
   it('parses positional execution with explicit scope and environment', () => {
-    expect(parseArgs(['build', 'app', '--variant', 'web,desktop', '--env', 'staging']))
-      .toEqual({ command: 'build', product: 'app', variants: ['web', 'desktop'], env: 'staging' })
+    expect(parseArgs([
+      'build',
+      'app',
+      '--variant',
+      'web,desktop',
+      '--env',
+      'staging',
+    ]))
+      .toEqual({
+        command: 'build',
+        product: 'app',
+        variants: ['web', 'desktop'],
+        env: 'staging',
+      })
   })
 
   it('normalizes long and short named selections, including incomplete commands', () => {
-    const expected = { product: 'app', target: 'preview', env: 'staging', variants: [] }
-    expect(parseArgs(['--product', 'app', '--target', 'preview', '--env', 'staging'])).toEqual(expected)
-    expect(parseArgs(['-p', 'app', '-t', 'preview', '-e', 'staging'])).toEqual(expected)
+    const expected = {
+      product: 'app',
+      target: 'preview',
+      env: 'staging',
+      variants: [],
+    }
+    expect(parseArgs([
+      '--product',
+      'app',
+      '--target',
+      'preview',
+      '--env',
+      'staging',
+    ])).toEqual(expected)
+    expect(parseArgs([
+      '-p',
+      'app',
+      '-t',
+      'preview',
+      '-e',
+      'staging',
+    ])).toEqual(expected)
     expect(parseArgs(['-p', 'app'])).toEqual({ product: 'app', variants: [] })
   })
 
   it('supports equals syntax and merges repeatable variants without duplicates', () => {
-    expect(parseArgs(['plan', '-p=app', '-t=build', '-e=qa', '-v', 'web', '--variant=desktop,web']))
-      .toEqual({ command: 'plan', product: 'app', target: 'build', env: 'qa', variants: ['web', 'desktop'] })
-    expect(parseArgs(['plan', '--product=app', '--target=build', '--env=qa', '--variant', 'desktop']))
-      .toEqual({ command: 'plan', product: 'app', target: 'build', env: 'qa', variants: ['desktop'] })
+    expect(parseArgs([
+      'plan',
+      '-p=app',
+      '-t=build',
+      '-e=qa',
+      '-v',
+      'web',
+      '--variant=desktop,web',
+    ]))
+      .toEqual({
+        command: 'plan',
+        product: 'app',
+        target: 'build',
+        env: 'qa',
+        variants: ['web', 'desktop'],
+      })
+    expect(parseArgs([
+      'plan',
+      '--product=app',
+      '--target=build',
+      '--env=qa',
+      '--variant',
+      'desktop',
+    ]))
+      .toEqual({
+        command: 'plan',
+        product: 'app',
+        target: 'build',
+        env: 'qa',
+        variants: ['desktop'],
+      })
   })
 
   it('rejects unknown and removed options', () => {
-    for (const flag of ['--unknown', '--mode', '--mode=staging', '--no-env'])
+    for (const flag of [
+      '--unknown',
+      '--mode',
+      '--mode=staging',
+      '--no-env',
+    ])
       expect(() => parseArgs(['dev', 'app', flag])).toThrow(/Unknown option/)
   })
 
   it('rejects missing or empty values and extra positionals', () => {
-    for (const args of [['-p'], ['-t'], ['-e'], ['-v'], ['--env='], ['--env', ' '], ['--env', '--variant', 'web'], ['dev', 'app', 'extra']])
+    for (const args of [
+      ['-p'],
+      ['-t'],
+      ['-e'],
+      ['-v'],
+      ['--env='],
+      ['--env', ' '],
+      ['--env', '--variant', 'web'],
+      ['dev', 'app', 'extra'],
+    ])
       expect(() => parseArgs(args)).toThrow()
   })
 
   it('rejects duplicate selections across aliases and positional products', () => {
-    for (const [short, long] of [['-p', '--product'], ['-t', '--target'], ['-e', '--env']]) {
+    for (const [short, long] of [
+      ['-p', '--product'],
+      ['-t', '--target'],
+      ['-e', '--env'],
+    ]) {
       expect(() => parseArgs([short!, 'first', long!, 'second'])).toThrow('Duplicate option')
       expect(() => parseArgs([`${long!}=first`, `${short!}=second`])).toThrow('Duplicate option')
     }

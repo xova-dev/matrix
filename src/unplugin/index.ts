@@ -40,13 +40,17 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
   let envPrefix = ensureMatrixEnvPrefix(options.envPrefix)
   let env = currentProcessEnv()
   // Collection resolves Vite configs only; other adapters retain host-local generation.
-  const preparedContract = meta.framework === 'vite' ? env[MATRIX_TYPE_CONTRACT_KEY] : undefined
+  const preparedContract = meta.framework === 'vite'
+    ? env[MATRIX_TYPE_CONTRACT_KEY]
+    : undefined
   const hasMatrixContext = Object.hasOwn(env, MATRIX_ENV_SCHEMA_KEY)
   const envSchema = readEnvSchema(env)
   let typesGenerated = false
   let missingContextWarned = false
   const runtimeId = matrixRuntimeModuleId(options.scope)
-  const requestId = meta.framework === 'webpack' ? runtimeId.replace('virtual:', '__matrix_virtual__/') : runtimeId
+  const requestId = meta.framework === 'webpack'
+    ? runtimeId.replace('virtual:', '__matrix_virtual__/')
+    : runtimeId
   const resolvedRuntimeId = `\0${runtimeId}`
   let runtime: MatrixRuntime | undefined
   let preparedKeys: string[] | undefined
@@ -62,9 +66,15 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
       env,
       envPrefix,
       envSchema,
-      ...(options[matrixStrictPublicFields] ? { strictPublicFields: true } : {}),
-      ...(options.scope ? { scope: options.scope } : {}),
-      ...(typeof options.types === 'object' && options.types.output ? { output: options.types.output } : {}),
+      ...(options[matrixStrictPublicFields]
+        ? { strictPublicFields: true }
+        : {}),
+      ...(options.scope
+        ? { scope: options.scope }
+        : {}),
+      ...(typeof options.types === 'object' && options.types.output
+        ? { output: options.types.output }
+        : {}),
     }
   }
 
@@ -105,13 +115,23 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
     },
     webpack(compiler) {
       if (options.inline !== false) {
-        const loader = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './webpack-loader.ts' : '../webpack-loader.js', import.meta.url))
+        const loader = fileURLToPath(new URL(import.meta.url.endsWith('.ts')
+          ? './webpack-loader.ts'
+          : '../webpack-loader.js', import.meta.url))
         compiler.options.module.rules.unshift({
           enforce: 'post',
           resource: isScriptFile,
           resourceQuery: query => !query,
           resourceFragment: fragment => !fragment,
-          use: [{ loader, options: { runtimeId, runtime: snapshot() } }],
+          use: [
+            {
+              loader,
+              options: {
+                runtimeId,
+                runtime: snapshot(),
+              },
+            },
+          ],
         })
         compiler.hooks.compilation.tap('xova-matrix', (compilation) => {
           compiler.webpack.NormalModule.getCompilationHooks(compilation).loader.tap('xova-matrix', (_context, module) => {
@@ -151,8 +171,11 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
         runtime = undefined
         // Preparation needs the schema, not credentials or values for a runnable build.
         const typeRoot = options[matrixTypeRoot] ?? config.root
-        if (collectPreparedTypes(options.types === false || (options.types === undefined && isVitest() && isAutomaticTypeCollection()) ? undefined : typeOptions(typeRoot)))
+        if (collectPreparedTypes(options.types === false || (options.types === undefined && isVitest() && isAutomaticTypeCollection())
+          ? undefined
+          : typeOptions(typeRoot))) {
           return
+        }
         await generateTypes(typeRoot)
         runtime = snapshot()
         runtime = options[matrixSnapshot]?.(runtime, envPrefix) ?? runtime
@@ -163,7 +186,9 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
       await generateTypes(process.cwd())
     },
     resolveId(id) {
-      return id === requestId ? resolvedRuntimeId : undefined
+      return id === requestId
+        ? resolvedRuntimeId
+        : undefined
     },
     // Some adapters attach module-type rules before calling load. Returning
     // undefined inside load alone does not protect unrelated resources.
@@ -184,7 +209,9 @@ export const matrixUnpluginFactory: UnpluginFactory<MatrixUnpluginOptions | unde
       ? undefined
       : meta.framework === 'rollup'
         // Rollup 2 supports function hooks before it supports object hooks.
-        ? (code, id) => code.includes(runtimeId) ? inlineMatrixReads(code, id, runtimeId, snapshot()) : undefined
+        ? (code, id) => code.includes(runtimeId)
+            ? inlineMatrixReads(code, id, runtimeId, snapshot())
+            : undefined
         : {
             filter: { code: runtimeId },
             handler(code, id) {

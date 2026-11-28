@@ -43,7 +43,11 @@ async function workspace(): Promise<string> {
 const envSchema: EnvSchema = {
   VITE_ENABLED: { type: 'boolean', default: true },
   VITE_LIMIT: { type: 'number', default: 3 },
-  VITE_MODE: { type: 'enum', values: ['remote', 'bundled'], default: 'remote' },
+  VITE_MODE: {
+    type: 'enum',
+    values: ['remote', 'bundled'],
+    default: 'remote',
+  },
   VITE_LABEL: { type: 'string', optional: true },
   MAIN_VITE_REQUIRED: { type: 'string' },
   PRIVATE_SECRET: { type: 'string', default: 'private-default-marker' },
@@ -53,13 +57,29 @@ function config(): MatrixConfig {
   return {
     envSchema,
     env: { VITE_LIMIT: 4 },
-    projects: { web: { targets: { build: 'node build.mjs' } } },
-    products: { app: { env: { VITE_LIMIT: 5 }, variants: { web: 'web' } } },
+    projects: {
+      web: {
+        targets: { build: 'node build.mjs' },
+      },
+    },
+    products: {
+      app: {
+        env: { VITE_LIMIT: 5 },
+        variants: { web: 'web' },
+      },
+    },
   }
 }
 
 function plan(raw: MatrixConfig, cwd: string, externalEnv = {}) {
-  return createExecutionPlan({ ...normalizeMatrixConfig(raw), cwd, externalEnv, productNames: ['app'], target: 'build', envName: 'production' })
+  return createExecutionPlan({
+    ...normalizeMatrixConfig(raw),
+    cwd,
+    externalEnv,
+    productNames: ['app'],
+    target: 'build',
+    envName: 'production',
+  })
 }
 
 async function buildVite(cwd: string, source: string, options: MatrixUnpluginOptions = { types: false }, envPrefix = ['VITE_']): Promise<string> {
@@ -72,10 +92,22 @@ async function buildVite(cwd: string, source: string, options: MatrixUnpluginOpt
     publicDir: false,
     logLevel: 'silent',
     envPrefix,
-    plugins: [MatrixUnplugin.vite(options)],
-    build: { write: false, minify: false, lib: { entry, formats: ['iife'], name: 'fixture' } },
+    plugins: [
+      MatrixUnplugin.vite(options),
+    ],
+    build: {
+      write: false,
+      minify: false,
+      lib: {
+        entry,
+        formats: ['iife'],
+        name: 'fixture',
+      },
+    },
   })
-  const output = Array.isArray(result) ? result[0] : result
+  const output = Array.isArray(result)
+    ? result[0]
+    : result
   if (!output || !('output' in output))
     throw new Error('Expected a completed Vite build')
   const chunk = output.output.find(item => item.type === 'chunk')
@@ -88,7 +120,12 @@ describe('root envSchema', () => {
   it('resolves defaults and final overrides, preserving runtime types and raw env strings', { timeout: processTestTimeout }, async () => {
     const cwd = await workspace()
     expect(plan(config(), cwd).tasks[0]!.env.VITE_LIMIT).toBe('5')
-    const execution = plan(config(), cwd, { VITE_ENABLED: 'false', VITE_LIMIT: '6.5', VITE_MODE: 'bundled', VITE_LEGACY: 'false' })
+    const execution = plan(config(), cwd, {
+      VITE_ENABLED: 'false',
+      VITE_LIMIT: '6.5',
+      VITE_MODE: 'bundled',
+      VITE_LEGACY: 'false',
+    })
     await writeFile(path.join(cwd, 'build.mjs'), [
       'import { writeFileSync } from "node:fs"',
       'writeFileSync("captured.json", JSON.stringify(process.env))',
@@ -100,7 +137,12 @@ describe('root envSchema', () => {
     expect(captured.VITE_LIMIT).toBe('6.5')
     expect(captured[MATRIX_ENV_SCHEMA_KEY]).not.toContain('private-default-marker')
     const runtime = createMatrixRuntime(captured)
-    expect(runtime.config).toEqual({ enabled: false, limit: 6.5, mode: 'bundled', legacy: 'false' })
+    expect(runtime.config).toEqual({
+      enabled: false,
+      limit: 6.5,
+      mode: 'bundled',
+      legacy: 'false',
+    })
     expect(JSON.stringify(runtime)).not.toContain('PRIVATE_SECRET')
     expect(JSON.stringify(runtime)).not.toContain('private-default-marker')
   })
@@ -108,12 +150,20 @@ describe('root envSchema', () => {
   it('loads declarations through the worker and respects environment, dotenv, and shell precedence', async () => {
     const cwd = await workspace()
     const raw = config()
-    raw.products.app!.$env = { production: { env: { VITE_LIMIT: 7 } } }
+    raw.products.app!.$env = {
+      production: {
+        env: { VITE_LIMIT: 7 },
+      },
+    }
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
     vi.stubEnv('VITE_LIMIT', undefined)
     const value = async () => {
       const loaded = await loadMatrixConfig({ cwd, envName: 'production' })
-      return createExecutionPlan({ ...loaded, productNames: ['app'], target: 'build' }).tasks[0]!.env.VITE_LIMIT
+      return createExecutionPlan({
+        ...loaded,
+        productNames: ['app'],
+        target: 'build',
+      }).tasks[0]!.env.VITE_LIMIT
     }
     expect(await value()).toBe('7')
     await writeFile(path.join(cwd, '.env.production'), 'VITE_LIMIT=8\n')
@@ -142,7 +192,10 @@ describe('root envSchema', () => {
   it('checks required fields only in the consuming prefix and omits absent optional fields', async () => {
     const cwd = await workspace()
     const task = plan(config(), cwd).tasks[0]!
-    const env = Object.fromEntries(Object.entries(task.env).map(([key, value]) => [key, String(value)]))
+    const env = Object.fromEntries(Object.entries(task.env).map(([key, value]) => [
+      key,
+      String(value),
+    ]))
     expect(createMatrixRuntime(env, ['VITE_'], envSchema).config).toEqual({ enabled: true, limit: 5, mode: 'remote' })
     expect(() => createMatrixRuntime(env, ['MAIN_VITE_'], envSchema)).toThrow('Missing required environment field MAIN_VITE_REQUIRED')
     expect(createMatrixRuntime({ MAIN_VITE_REQUIRED: 'main' }, ['MAIN_VITE_'], envSchema).config).toEqual({ required: 'main' })
@@ -150,7 +203,10 @@ describe('root envSchema', () => {
 
   it('validates final Vite env without a runtime import or type generation', async () => {
     const cwd = await workspace()
-    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema({ VITE_REQUIRED: { type: 'boolean' }, MAIN_VITE_REQUIRED: { type: 'string' } }))
+    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema({
+      VITE_REQUIRED: { type: 'boolean' },
+      MAIN_VITE_REQUIRED: { type: 'string' },
+    }))
     const compile = () => buildVite(cwd, 'export const raw = import.meta.env.VITE_REQUIRED')
     vi.stubEnv('VITE_REQUIRED', undefined)
     await expect(compile()).rejects.toThrow('Missing required environment field VITE_REQUIRED')
@@ -165,10 +221,18 @@ describe('root envSchema', () => {
     const cwd = await workspace()
     const entry = path.join(cwd, 'entry.js')
     await writeFile(entry, 'export const value = 42')
-    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema({ VITE_REQUIRED: { type: 'boolean' }, MAIN_VITE_REQUIRED: { type: 'string' } }))
+    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema({
+      VITE_REQUIRED: { type: 'boolean' },
+      MAIN_VITE_REQUIRED: { type: 'string' },
+    }))
     vi.stubEnv('VITE_REQUIRED', undefined)
     const start = async (): Promise<void> => {
-      const bundle = await rollup({ input: entry, plugins: [MatrixUnplugin.rollup({ types: false })] })
+      const bundle = await rollup({
+        input: entry,
+        plugins: [
+          MatrixUnplugin.rollup({ types: false }),
+        ],
+      })
       try {
         await bundle.generate({ format: 'es' })
       }
@@ -214,10 +278,14 @@ describe('root envSchema', () => {
 
   it('generates types from declarations, including absent and defaulted fields', async () => {
     const cwd = await workspace()
-    const output = await generateMatrixTypes({ cwd, env: { VITE_LEGACY: 'opaque-value' }, envSchema: {
-      ...envSchema,
-      VITE_DEFAULTED: { type: 'boolean', optional: true, default: false },
-    } })
+    const output = await generateMatrixTypes({
+      cwd,
+      env: { VITE_LEGACY: 'opaque-value' },
+      envSchema: {
+        ...envSchema,
+        VITE_DEFAULTED: { type: 'boolean', optional: true, default: false },
+      },
+    })
     const types = await readFile(output, 'utf8')
     expect(types).toContain('readonly enabled: boolean')
     expect(types).toContain('readonly defaulted: boolean')
@@ -232,34 +300,107 @@ describe('root envSchema', () => {
     const env = { VITE_ENABLED: 'false', MAIN_VITE_ENABLED: 'legacy' }
     const prefixes = ['MAIN_VITE_', 'VITE_']
     expect(() => createMatrixRuntime(env, prefixes, envSchema)).toThrow('Ambiguous environment fields')
-    await expect(generateMatrixTypes({ cwd, env, envPrefix: prefixes, envSchema })).rejects.toThrow('Ambiguous environment fields')
+    await expect(generateMatrixTypes({
+      cwd,
+      env,
+      envPrefix: prefixes,
+      envSchema,
+    })).rejects.toThrow('Ambiguous environment fields')
     expect(createMatrixRuntime(env, prefixes).config.enabled).toBe('false')
   })
 
   it.each([
-    { VITE_TEST: { type: 'enum', values: [] } },
-    { VITE_TEST: { type: 'enum', values: ['remote'], default: 'private-invalid-marker' } },
-    { VITE_TEST: { type: 'boolean', default: 'false' } },
-    { VITE_TEST: { type: 'number', default: Number.NaN } },
-    { VITE_TEST: { type: 'number', optional: 'true' } },
-    { MATRIX_PRODUCT_VERSION: { type: 'string' } },
-    { NODE_ENV: { type: 'string' } },
+    {
+      VITE_TEST: { type: 'enum', values: [] },
+    },
+    {
+      VITE_TEST: {
+        type: 'enum',
+        values: ['remote'],
+        default: 'private-invalid-marker',
+      },
+    },
+    {
+      VITE_TEST: { type: 'boolean', default: 'false' },
+    },
+    {
+      VITE_TEST: { type: 'number', default: Number.NaN },
+    },
+    {
+      VITE_TEST: { type: 'number', optional: 'true' },
+    },
+    {
+      MATRIX_PRODUCT_VERSION: { type: 'string' },
+    },
+    {
+      NODE_ENV: { type: 'string' },
+    },
   ])('rejects invalid schema declarations', (schema) => {
-    expect(() => assertMatrixConfig({ ...config(), envSchema: schema })).toThrow()
+    expect(() => assertMatrixConfig({
+      ...config(),
+      envSchema: schema,
+    })).toThrow()
   })
 
   it('constrains configuration inputs from root declarations', () => {
-    const schema = { VITE_MODE: { type: 'enum', values: ['remote', 'bundled'] }, VITE_ENABLED: { type: 'boolean' } } as const
+    const schema = {
+      VITE_MODE: {
+        type: 'enum',
+        values: ['remote', 'bundled'],
+      },
+      VITE_ENABLED: { type: 'boolean' },
+    } as const
     const base = { envSchema: schema, projects: {}, products: {} }
-    defineMatrixConfig({ ...base, env: { VITE_MODE: 'remote', VITE_ENABLED: false, OTHER: 123 } })
-    defineMatrixConfig({ ...base, $env: defineMatrixEnv({ qa: { VITE_MODE: 'bundled' } }) })
-    // @ts-expect-error An override must use a declared enum member.
-    defineMatrixConfig({ ...base, env: { VITE_MODE: 'other' } })
-    // @ts-expect-error Product values follow the same root contract.
-    defineMatrixConfig({ ...base, products: { app: { env: { VITE_ENABLED: 1 }, variants: {} } } })
-    // @ts-expect-error Environment overrides follow the root contract.
-    defineMatrixConfig({ ...base, products: { app: { $env: { qa: { env: { VITE_MODE: 'other' } } }, variants: {} } } })
-    // @ts-expect-error Enum defaults must belong to the declared set.
-    defineMatrixConfig({ ...base, envSchema: { VITE_MODE: { type: 'enum', values: ['remote'], default: 'other' } } })
+    defineMatrixConfig({
+      ...base,
+      env: { VITE_MODE: 'remote', VITE_ENABLED: false, OTHER: 123 },
+    })
+    defineMatrixConfig({
+      ...base,
+      $env: defineMatrixEnv({
+        qa: { VITE_MODE: 'bundled' },
+      }),
+    })
+    defineMatrixConfig({
+      ...base,
+      // @ts-expect-error An override must use a declared enum member.
+      env: { VITE_MODE: 'other' },
+    })
+    defineMatrixConfig({
+      ...base,
+      products: {
+        app: {
+          // @ts-expect-error Product values follow the same root contract.
+          env: { VITE_ENABLED: 1 },
+          variants: {},
+        },
+      },
+    })
+    defineMatrixConfig({
+      ...base,
+      products: {
+        app: {
+          // @ts-expect-error Environment overrides follow the root contract.
+          $env: {
+            qa: {
+              env: { VITE_MODE: 'other' },
+            },
+          },
+          variants: {},
+        },
+      },
+    })
+    const invalidMode = {
+      type: 'enum',
+      values: ['remote'],
+      default: 'other',
+    } as const
+    defineMatrixConfig({
+      ...base,
+      envSchema: {
+        // @ts-expect-error Enum defaults must belong to the declared set.
+        VITE_MODE: invalidMode,
+      },
+    })
   })
 })

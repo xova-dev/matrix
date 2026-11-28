@@ -17,7 +17,9 @@ export async function createProcessChannel(): Promise<{ name: string, address: s
   const temporaryAddress = path.join(os.tmpdir(), socketName)
   const address = process.platform === 'win32'
     ? `\\\\.\\pipe\\${name}`
-    : Buffer.byteLength(temporaryAddress) < 100 ? temporaryAddress : path.join('/tmp', socketName)
+    : Buffer.byteLength(temporaryAddress) < 100
+      ? temporaryAddress
+      : path.join('/tmp', socketName)
   let accept!: (socket: Socket) => void
   let reject!: (error: Error) => void
   let socket: Socket | undefined
@@ -47,7 +49,9 @@ export async function createProcessChannel(): Promise<{ name: string, address: s
     close: () => closing ??= new Promise<void>((resolve, fail) => {
       reject(new Error('Process channel closed'))
       socket?.destroy()
-      server.close(error => error ? fail(error) : resolve())
+      server.close(error => error
+        ? fail(error)
+        : resolve())
     }),
   }
 }
@@ -84,7 +88,9 @@ export function connectWorkerChannel(): WorkerChannel {
     send: (message: unknown, callback?: (error: Error | null) => void) => {
       sendMessage(socket, message, callback)
     },
-  }), 'connected', { get: () => !socket.destroyed }) as WorkerChannel
+  }), 'connected', {
+    get: () => !socket.destroyed,
+  }) as WorkerChannel
   receiveMessages(socket, channel)
   socket.on('close', () => channel.emit('close'))
   return channel

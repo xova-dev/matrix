@@ -54,7 +54,10 @@ function hostRunner(host: Host, project: string, options?: MatrixUnpluginOptions
       const cwd = process.cwd()
       process.chdir(project)
       try {
-        const bundle = await rollup({ input: path.join(project, 'entry.js'), plugins: [plugin] })
+        const bundle = await rollup({
+          input: path.join(project, 'entry.js'),
+          plugins: [plugin],
+        })
         await bundle.close()
       }
       finally {
@@ -67,7 +70,9 @@ function hostRunner(host: Host, project: string, options?: MatrixUnpluginOptions
     configFile: false as const,
     envFile: false as const,
     envPrefix,
-    plugins: [MatrixUnplugin.vite(options)],
+    plugins: [
+      MatrixUnplugin.vite(options),
+    ],
     logLevel: 'silent' as const,
   }
   return async () => {
@@ -82,7 +87,10 @@ function hostRunner(host: Host, project: string, options?: MatrixUnpluginOptions
         publicDir: false,
         build: {
           write: false,
-          lib: { entry: path.join(project, 'entry.js'), formats: ['es'] },
+          lib: {
+            entry: path.join(project, 'entry.js'),
+            formats: ['es'],
+          },
         },
       })
     }
@@ -95,14 +103,19 @@ describe('matrix unplugin', () => {
     const shared = {
       cwd: project,
       env: { VITE_API_BASE: 'prepared' },
-      envSchema: { VITE_ENABLED: { type: 'boolean' as const } },
+      envSchema: {
+        VITE_ENABLED: { type: 'boolean' as const },
+      },
       envPrefix: ['VITE_', 'MATRIX_', '__MATRIX_'],
     }
     const filename = await generateMatrixTypes(shared)
     const complete = await readFile(filename, 'utf8')
     const declaration = preparedTypeDeclaration({ ...shared, output: await resolveFuturePath(filename) })
     vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify(shared.envSchema))
-    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({ strict: true, declarations: [declaration] }))
+    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({
+      strict: true,
+      declarations: [declaration],
+    }))
     vi.stubEnv('VITE_API_BASE', 'active')
     vi.stubEnv('VITE_ENABLED', 'true')
     const additions = {
@@ -124,11 +137,22 @@ describe('matrix unplugin', () => {
       configFile: false,
       envFile: false,
       envPrefix: shared.envPrefix,
-      plugins: [MatrixUnplugin.vite({ inline, types: true })],
+      plugins: [
+        MatrixUnplugin.vite({ inline, types: true }),
+      ],
       logLevel: 'silent',
-      build: { write: false, minify: false, lib: { entry: path.join(project, 'entry.js'), formats: ['es'] } },
+      build: {
+        write: false,
+        minify: false,
+        lib: {
+          entry: path.join(project, 'entry.js'),
+          formats: ['es'],
+        },
+      },
     })
-    const result = Array.isArray(built) ? built[0] : built
+    const result = Array.isArray(built)
+      ? built[0]
+      : built
     if (!result || !('output' in result))
       throw new Error('Expected a completed Vite build')
     const chunk = result.output.find(item => item.type === 'chunk')
@@ -147,14 +171,19 @@ describe('matrix unplugin', () => {
     const shared = {
       cwd: project,
       env: { MAIN_VITE_API_BASE: 'prepared' },
-      envSchema: { MAIN_VITE_ENABLED: { type: 'boolean' as const } },
+      envSchema: {
+        MAIN_VITE_ENABLED: { type: 'boolean' as const },
+      },
       envPrefix: ['MAIN_VITE_', 'MATRIX_', '__MATRIX_'],
     }
     const filename = await generateMatrixTypes(shared)
     const complete = await readFile(filename, 'utf8')
     const declaration = preparedTypeDeclaration({ ...shared, output: await resolveFuturePath(filename) })
     vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify(shared.envSchema))
-    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({ strict: true, declarations: [declaration] }))
+    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({
+      strict: true,
+      declarations: [declaration],
+    }))
     const resolveProject = async () => hostRunner('vite config', project, { types: true })()
     // A late alias conflicts even if the prepared original is absent in this product.
     vi.stubEnv('MAIN_VITE_ENABLED', 'true')
@@ -165,9 +194,13 @@ describe('matrix unplugin', () => {
     await expect(resolveProject()).rejects.toThrow('Invalid environment field MAIN_VITE_ENABLED: expected boolean')
     vi.stubEnv('MAIN_VITE_ENABLED', undefined)
     await expect(resolveProject()).rejects.toThrow('Missing required environment field MAIN_VITE_ENABLED')
-    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify({ MAIN_VITE_ENABLED: { type: 'string' } }))
+    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify({
+      MAIN_VITE_ENABLED: { type: 'string' },
+    }))
     await expect(resolveProject()).rejects.toThrow('Matrix type contract changed after collection')
-    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify({ MATRIX_TARGET: { type: 'string' } }))
+    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify({
+      MATRIX_TARGET: { type: 'string' },
+    }))
     await expect(resolveProject()).rejects.toThrow('Invalid Matrix internal environment schema')
     expect(await readFile(filename, 'utf8')).toBe(complete)
   })
@@ -189,7 +222,9 @@ describe('matrix unplugin', () => {
     const shared = {
       cwd: project,
       env: {},
-      envSchema: { MAIN_VITE_OPTIONAL: { type: 'string' as const, optional: true } },
+      envSchema: {
+        MAIN_VITE_OPTIONAL: { type: 'string' as const, optional: true },
+      },
       envPrefix: ['MAIN_VITE_', 'MATRIX_', '__MATRIX_'],
     }
     const filename = await generateMatrixTypes(shared)
@@ -198,7 +233,10 @@ describe('matrix unplugin', () => {
     const declaration = preparedTypeDeclaration({ ...shared, output: await resolveFuturePath(filename) })
     expect(declaration.keys).toContain('MAIN_VITE_OPTIONAL')
     vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, JSON.stringify(shared.envSchema))
-    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({ strict: true, declarations: [declaration] }))
+    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({
+      strict: true,
+      declarations: [declaration],
+    }))
     vi.stubEnv('MAIN_VITE_OPTIONAL', 'late-private-value')
     await hostRunner('vite config', project)()
     expect(await readFile(filename, 'utf8')).toBe(complete)
@@ -224,7 +262,10 @@ describe('matrix unplugin', () => {
     // Temp roots may use aliases (/var or Windows short names).
     const declaration = preparedTypeDeclaration({ ...shared, output: await resolveFuturePath(filename) })
     vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, '{}')
-    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({ strict: true, declarations: [declaration] }))
+    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({
+      strict: true,
+      declarations: [declaration],
+    }))
     vi.stubEnv('MAIN_VITE_ALPHA', 'active')
     await hostRunner('vite config', project, { types: true })()
     expect(await readFile(filename, 'utf8')).toBe(complete)
@@ -255,7 +296,9 @@ describe('matrix unplugin', () => {
         await writeFile(filename, original)
         await utimes(filename, new Date(0), new Date(0))
       }
-      const before = existing ? await stat(filename) : undefined
+      const before = existing
+        ? await stat(filename)
+        : undefined
       const warning = vi.spyOn(consola, 'warn').mockImplementation(() => {})
       const run = hostRunner(host, project)
       await run()
@@ -294,7 +337,10 @@ describe('matrix unplugin', () => {
     expect(warning).not.toHaveBeenCalled()
   })
 
-  it.each([...hosts.map(host => ({ host, metadata: '{}' })), { host: hosts[0], metadata: undefined }])(
+  it.each([
+    ...hosts.map(host => ({ host, metadata: '{}' })),
+    { host: hosts[0], metadata: undefined },
+  ])(
     '$host honors types: false with metadata=$metadata',
     async ({ host, metadata }) => {
       vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, metadata)
@@ -309,10 +355,30 @@ describe('matrix unplugin', () => {
   // Both explicit forms override missing context and Vitest. Inline is an
   // independent switch; one runtime-only case per host preserves its contract.
   it.each(hosts.flatMap(host => [
-    { name: 'types: true', types: true, vitest: undefined, inline: true },
-    { name: 'custom output', types: { output: 'custom/runtime.d.ts' }, vitest: undefined, inline: true },
-    { name: 'types: true in Vitest', types: true, vitest: 'true', inline: true },
-    { name: 'custom output in Vitest without inlining', types: { output: 'custom/runtime.d.ts' }, vitest: 'true', inline: false },
+    {
+      name: 'types: true',
+      types: true,
+      vitest: undefined,
+      inline: true,
+    },
+    {
+      name: 'custom output',
+      types: { output: 'custom/runtime.d.ts' },
+      vitest: undefined,
+      inline: true,
+    },
+    {
+      name: 'types: true in Vitest',
+      types: true,
+      vitest: 'true',
+      inline: true,
+    },
+    {
+      name: 'custom output in Vitest without inlining',
+      types: { output: 'custom/runtime.d.ts' },
+      vitest: 'true',
+      inline: false,
+    },
   ].map(test => ({ host, ...test }))))(
     '$host allows $name without Matrix context',
     async ({ host, types, inline, vitest }) => {
@@ -321,7 +387,9 @@ describe('matrix unplugin', () => {
       vi.stubEnv('MAIN_VITE_WINDOW_TITLE', 'Matrix')
       const warning = vi.spyOn(consola, 'warn').mockImplementation(() => {})
       await hostRunner(host, project, { types, inline })()
-      const filename = typeof types === 'object' ? types.output : output
+      const filename = typeof types === 'object'
+        ? types.output
+        : output
       await expect(readFile(path.join(project, filename), 'utf8')).resolves.toContain('MAIN_VITE_WINDOW_TITLE')
       expect(warning).not.toHaveBeenCalled()
     },

@@ -41,7 +41,12 @@ export async function testResources(testSignal: AbortSignal, prefix: string): Pr
   onTestFinished(async () => {
     testSignal.removeEventListener('abort', cancel)
     await dispose()
-    await rm(await directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    await rm(await directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    })
   }, cleanupTimeout)
   if (testSignal.aborted)
     cancel()

@@ -28,7 +28,10 @@ import { defineMatrixConfig } from '@xova/matrix'
 
 export default defineMatrixConfig({
   projects: {
-    web: { typegen: false, targets: { dev: 'vite', build: 'vite build' } },
+    web: {
+      typegen: false,
+      targets: { dev: 'vite', build: 'vite build' }
+    },
   },
   products: {
     app: {
@@ -50,7 +53,9 @@ import matrix from '@xova/matrix/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [matrix()],
+  plugins: [
+    matrix()
+  ],
 })
 ```
 
@@ -204,7 +209,10 @@ Vite 配合官方 `@vitejs/plugin-vue` 时，也支持已编译 Vue 脚本中的
 esbuild 仅处理 file namespace；import attributes 和非脚本 loader 交由原宿主处理。**必需的源码加载插件应注册在 Matrix 之前**：其接管的文件使用不可变 runtime 回退，未接管的文件仍可由 Matrix 内联。如果后续 loader 必须处理同一源码，则不支持将 Matrix 放在前面，因为 esbuild 采用首个返回的内容，不会串联 loader：
 
 ```ts
-plugins: [customSourceLoader(), matrix()]
+plugins: [
+  customSourceLoader(),
+  matrix()
+]
 ```
 
 复杂 loader 组合可使用 `matrix({ inline: false })` 关闭 Matrix 的源码转换。该选项适用于所有适配器，默认为 `true`；虚拟模块、公开字段和 scope 边界、冻结快照及类型生成不受影响。关闭后不再提供 Matrix 的构建期写入诊断，修改仍受运行时冻结保护，也不保证开发分支及专属 chunk 被删除。esbuild 此时不会注册 Matrix 的源码 loader，可使用 `plugins: [matrix({ inline: false }), customSourceLoader()]`，但其他插件之间仍遵循宿主自身的顺序规则。
@@ -225,10 +233,14 @@ import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    plugins: [matrix({ scope: 'main' })],
+    plugins: [
+      matrix({ scope: 'main' })
+    ],
   },
   preload: {
-    plugins: [matrix({ scope: 'preload' })],
+    plugins: [
+      matrix({ scope: 'preload' })
+    ],
   },
 })
 ```

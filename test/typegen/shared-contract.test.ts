@@ -39,15 +39,39 @@ afterEach(async () => {
 async function configure(cwd: string, products = ['alpha', 'beta'], fields = true, admin = false): Promise<void> {
   await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
     env: { APP_SHARED: 'shared-value', ADMIN_SHARED: 'admin-value' },
-    envSchema: { APP_OPTIONAL: { type: 'string', optional: true } },
-    projects: {
-      web: { ...(admin ? { root: 'web' } : {}), targets: { build: 'node build.mjs', dev: 'node dev.mjs' } },
-      ...(admin ? { admin: { root: 'admin', targets: { build: 'node build.mjs' } } } : {}),
+    envSchema: {
+      APP_OPTIONAL: { type: 'string', optional: true },
     },
-    products: Object.fromEntries(products.map(name => [name, {
-      env: fields ? { [`APP_${name.toUpperCase()}`]: `${name}-private-value` } : {},
-      variants: { web: 'web', ...(admin ? { admin: 'admin' } : {}) },
-    }])),
+    projects: {
+      web: {
+        ...(admin
+          ? { root: 'web' }
+          : {}),
+        targets: { build: 'node build.mjs', dev: 'node dev.mjs' },
+      },
+      ...(admin
+        ? {
+            admin: {
+              root: 'admin',
+              targets: { build: 'node build.mjs' },
+            },
+          }
+        : {}),
+    },
+    products: Object.fromEntries(products.map(name => [
+      name,
+      {
+        env: fields
+          ? { [`APP_${name.toUpperCase()}`]: `${name}-private-value` }
+          : {},
+        variants: {
+          web: 'web',
+          ...(admin
+            ? { admin: 'admin' }
+            : {}),
+        },
+      },
+    ])),
   })}`)
 }
 
@@ -57,7 +81,24 @@ async function workspace(conditional = false, admin = false): Promise<string> {
   await symlink(fileURLToPath(new URL('../../node_modules', import.meta.url)), path.join(cwd, 'node_modules'), 'junction')
   await writeFile(path.join(cwd, 'package.json'), '{"type":"module"}')
   await configure(cwd, ['alpha', 'beta'], true, admin)
-  const scopes = [['web', 'APP_', admin ? path.join(cwd, 'web') : cwd], ...(admin ? [['admin', 'ADMIN_', path.join(cwd, 'admin')]] : [])]
+  const scopes = [
+    [
+      'web',
+      'APP_',
+      admin
+        ? path.join(cwd, 'web')
+        : cwd,
+    ],
+    ...(admin
+      ? [
+          [
+            'admin',
+            'ADMIN_',
+            path.join(cwd, 'admin'),
+          ],
+        ]
+      : []),
+  ]
   for (const [scope, prefix, directory] of scopes as [string, string, string][]) {
     await mkdir(directory, { recursive: true })
     await writeFile(path.join(directory, 'build.mjs'), `
@@ -73,7 +114,9 @@ async function workspace(conditional = false, admin = false): Promise<string> {
     await writeFile(path.join(directory, 'vite.config.mjs'), `
       import matrix from ${JSON.stringify(plugin)};
       export default ({ command }) => ({
-        ${conditional && scope === 'web' ? 'envDir: command === "serve" ? "development-env" : "production-env",' : ''}
+        ${conditional && scope === 'web'
+          ? 'envDir: command === "serve" ? "development-env" : "production-env",'
+          : ''}
         plugins: [matrix({ scope: '${scope}', envPrefix: '${prefix}' })],
         build: {
           outDir: 'dist-' + process.env.MATRIX_PRODUCT_KEY,
@@ -96,7 +139,10 @@ async function workspace(conditional = false, admin = false): Promise<string> {
     await rename('dev-ready.tmp', 'dev-ready');
   `)
   if (conditional) {
-    for (const [directory, key] of [['development-env', 'APP_DEV_ONLY'], ['production-env', 'APP_BUILD_ONLY']]) {
+    for (const [directory, key] of [
+      ['development-env', 'APP_DEV_ONLY'],
+      ['production-env', 'APP_BUILD_ONLY'],
+    ]) {
       await mkdir(path.join(cwd, directory!))
       await writeFile(path.join(cwd, directory!, '.env'), `${key}=branch-private-value\n`)
     }
@@ -106,11 +152,18 @@ async function workspace(conditional = false, admin = false): Promise<string> {
 }
 
 async function declaration(cwd: string, scope = 'web'): Promise<string> {
-  return readFile(path.join(cwd, scope === 'admin' ? 'admin' : '.', `.matrix/types/matrix-runtime-${scope}.d.ts`), 'utf8')
+  return readFile(path.join(cwd, scope === 'admin'
+    ? 'admin'
+    : '.', `.matrix/types/matrix-runtime-${scope}.d.ts`), 'utf8')
 }
 
 function expectSharedContract(types: string): void {
-  for (const field of ['alpha?: string', 'beta?: string', 'optional?: string', 'shared: string'])
+  for (const field of [
+    'alpha?: string',
+    'beta?: string',
+    'optional?: string',
+    'shared: string',
+  ])
     expect(types).toContain(`readonly ${field}`)
   for (const key of ['APP_ALPHA', 'APP_BETA', 'APP_OPTIONAL'])
     expect(types).toContain(`readonly ${key}?: string`)
@@ -118,14 +171,24 @@ function expectSharedContract(types: string): void {
 }
 
 async function runtime(cwd: string, product: string, admin = false): Promise<unknown> {
-  const snapshots = await Promise.all((admin ? ['web', 'admin'] : ['.']).map(async (directory) => {
-    const { stdout } = await execute(process.execPath, [path.join(cwd, directory, `dist-${product}/entry.mjs`)], { cwd })
+  const snapshots = await Promise.all((admin
+    ? ['web', 'admin']
+    : ['.']).map(async (directory) => {
+    const { stdout } = await execute(process.execPath, [
+      path.join(cwd, directory, `dist-${product}/entry.mjs`),
+    ], { cwd })
     return JSON.parse(stdout.trim())
   }))
   expect(snapshots[0].product).toBe(product)
   if (admin)
     expect(snapshots[1].product).toBe(product)
-  return { product, web: snapshots[0].config, ...(admin ? { admin: snapshots[1].config } : {}) }
+  return {
+    product,
+    web: snapshots[0].config,
+    ...(admin
+      ? { admin: snapshots[1].config }
+      : {}),
+  }
 }
 
 function isolatedCli(cwd: string, args: string[], instrumentation = '') {
@@ -145,7 +208,12 @@ function isolatedCli(cwd: string, args: string[], instrumentation = '') {
   `
   let child!: ReturnType<typeof execute>['child']
   const running = testExecution.run(() => {
-    const pending = execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', sourceLoader], {
+    const pending = execute(process.execPath, [
+      '--experimental-transform-types',
+      '--input-type=module',
+      '-e',
+      sourceLoader,
+    ], {
       cwd,
       env: { ...process.env },
       timeout: 120_000,
@@ -153,17 +221,29 @@ function isolatedCli(cwd: string, args: string[], instrumentation = '') {
     child = pending.child
     return pending
   }, () => { child.kill('SIGTERM') })
-  return Object.defineProperty(running, 'child', { get: () => child }) as typeof running & { child: typeof child }
+  return Object.defineProperty(running, 'child', {
+    get: () => child,
+  }) as typeof running & { child: typeof child }
 }
 
 describe('shared project declaration contract', { timeout: workflowTestTimeout }, () => {
   it('selects legacy aliases from the active product within the shared prepared fields', async () => {
     const cwd = await workspace()
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
-      projects: { web: { targets: { build: 'node build.mjs' } } },
+      projects: {
+        web: {
+          targets: { build: 'node build.mjs' },
+        },
+      },
       products: {
-        alpha: { env: { APP_API_BASE: 'alpha-value' }, variants: { web: 'web' } },
-        beta: { env: { APP_API__BASE: 'beta-value' }, variants: { web: 'web' } },
+        alpha: {
+          env: { APP_API_BASE: 'alpha-value' },
+          variants: { web: 'web' },
+        },
+        beta: {
+          env: { APP_API__BASE: 'beta-value' },
+          variants: { web: 'web' },
+        },
       },
     })}`)
     await runCli(['prepare'])
@@ -171,7 +251,10 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     expect(prepared).toContain('readonly apiBase?: string')
     for (const product of ['alpha', 'beta']) {
       await runCli(['build', product])
-      expect(await runtime(cwd, product)).toEqual({ product, web: { apiBase: `${product}-value` } })
+      expect(await runtime(cwd, product)).toEqual({
+        product,
+        web: { apiBase: `${product}-value` },
+      })
       expect(await declaration(cwd)).toBe(prepared)
     }
   })
@@ -254,16 +337,25 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     await rm(path.join(cwd, 'vite.config.mjs'))
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
       env: { VITE_SHARED: 'shared-value', MAIN_VITE_MAIN_ONLY: 'main-private-value', PRELOAD_VITE_PRELOAD_ONLY: 'preload-private-value' },
-      projects: { desktop: { targets: { build: 'node build.mjs' } } },
-      products: Object.fromEntries(['alpha', 'beta'].map(product => [product, {
-        env: { [`VITE_${product.toUpperCase()}`]: `${product}-private-value` },
-        variants: { desktop: 'desktop' },
-      }])),
+      projects: {
+        desktop: {
+          targets: { build: 'node build.mjs' },
+        },
+      },
+      products: Object.fromEntries(['alpha', 'beta'].map(product => [
+        product,
+        {
+          env: { [`VITE_${product.toUpperCase()}`]: `${product}-private-value` },
+          variants: { desktop: 'desktop' },
+        },
+      ])),
     })}`)
     await writeFile(path.join(cwd, 'build.mjs'), 'import { build } from "electron-vite"; await build();')
     for (const scope of ['main', 'preload', 'renderer']) {
       await writeFile(path.join(cwd, `${scope}-entry.ts`), `
-        import { matrix } from 'virtual:matrix/runtime${scope === 'renderer' ? '' : `/${scope}`}';
+        import { matrix } from 'virtual:matrix/runtime${scope === 'renderer'
+          ? ''
+          : `/${scope}`}';
         console.log(JSON.stringify({ product: matrix.product.key, config: matrix.config }));
       `)
     }
@@ -305,7 +397,9 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
       for (const scope of ['main', 'preload']) {
         const directory = path.join(cwd, `out-${product}`, scope)
         const entry = (await readdir(directory)).find(file => /\.(?:cjs|m?js)$/.test(file))!
-        const { stdout } = await execute(process.execPath, [path.join(directory, entry)], { cwd })
+        const { stdout } = await execute(process.execPath, [
+          path.join(directory, entry),
+        ], { cwd })
         expect(JSON.parse(stdout.trim())).toEqual({
           product,
           config: { shared: 'shared-value', [product]: `${product}-private-value`, [`${scope}Only`]: `${scope}-private-value` },
@@ -314,7 +408,9 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
       const assets = path.join(cwd, `out-${product}/renderer/assets`)
       const renderer = (await Promise.all((await readdir(assets)).filter(file => file.endsWith('.js')).map(file => readFile(path.join(assets, file), 'utf8')))).join('\n')
       expect(renderer).toContain(`${product}-private-value`)
-      expect(renderer).not.toContain(`${product === 'alpha' ? 'beta' : 'alpha'}-private-value`)
+      expect(renderer).not.toContain(`${product === 'alpha'
+        ? 'beta'
+        : 'alpha'}-private-value`)
       expect(renderer).not.toMatch(/main-private-value|preload-private-value/)
     }
   })
@@ -373,7 +469,12 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     }
     finally {
       await writeFile(path.join(cwd, 'release-owner'), '')
-      await Promise.allSettled([ownerDone, ...(contender ? [contender] : [])])
+      await Promise.allSettled([
+        ownerDone,
+        ...(contender
+          ? [contender]
+          : []),
+      ])
     }
   })
 })

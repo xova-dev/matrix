@@ -24,15 +24,32 @@ export async function verifyHostCompatibility(tarball, root, compatibility, conc
   for (const { host, version } of consumers) {
     const cwd = path.join(root, `${host}-${version}`)
     mkdirSync(cwd)
-    write(cwd, 'package.json', { name: `${host}-${version}`, private: true, type: 'module', dependencies: {
-      '@xova/matrix': `file:${tarball}`,
-      ...compatibility.typecheck.dependencies,
-      [host]: version,
-    } })
+    write(cwd, 'package.json', {
+      name: `${host}-${version}`,
+      private: true,
+      type: 'module',
+      dependencies: {
+        '@xova/matrix': `file:${tarball}`,
+        ...compatibility.typecheck.dependencies,
+        [host]: version,
+      },
+    })
     write(cwd, 'matrix.config.mjs', `export default ${JSON.stringify({
-      envSchema: { APP_ENABLED: { type: 'boolean', default: false }, APP_LIMIT: { type: 'number', default: 3 } },
-      projects: { app: { targets: { build: `node verify.mjs ${host}` } } },
-      products: { app: { env: { APP_LABEL: 'fixture', PRIVATE_SECRET: 'PRIVATE_SENTINEL' }, variants: { app: 'app' } } },
+      envSchema: {
+        APP_ENABLED: { type: 'boolean', default: false },
+        APP_LIMIT: { type: 'number', default: 3 },
+      },
+      projects: {
+        app: {
+          targets: { build: `node verify.mjs ${host}` },
+        },
+      },
+      products: {
+        app: {
+          env: { APP_LABEL: 'fixture', PRIVATE_SECRET: 'PRIVATE_SENTINEL' },
+          variants: { app: 'app' },
+        },
+      },
     })}`)
     write(cwd, 'entry.js', [
       'import { matrix } from "virtual:matrix/runtime"',
@@ -43,17 +60,33 @@ export async function verifyHostCompatibility(tarball, root, compatibility, conc
     write(cwd, 'dev-only.js', 'console.log("DEV_ONLY_SENTINEL")')
     write(cwd, 'check.ts', [
       `import matrix from "@xova/matrix/${host}"`,
-      `import type { ${host === 'webpack' ? 'Configuration' : host === 'rollup' ? 'RollupOptions' : 'BuildOptions'} as Options } from "${host}"`,
+      `import type { ${host === 'webpack'
+        ? 'Configuration'
+        : host === 'rollup'
+          ? 'RollupOptions'
+          : 'BuildOptions'} as Options } from "${host}"`,
       'const config: Options = { plugins: [matrix({ envPrefix: "APP_" })] }',
     ].join('\n'))
-    write(cwd, 'tsconfig.json', { compilerOptions: compatibility.typecheck.compilerOptions, include: ['check.ts'] })
+    write(cwd, 'tsconfig.json', {
+      compilerOptions: compatibility.typecheck.compilerOptions,
+      include: ['check.ts'],
+    })
     copyFileSync(fileURLToPath(new URL('./pack-host-fixture.mjs', import.meta.url)), path.join(cwd, 'verify.mjs'))
   }
   await timings.measure('host-workspace', 'install', () => execa('pnpm', ['install', '--strict-peer-dependencies'], { cwd: root, timeout: 180_000 }))
   const failures = []
   await runConsumers(consumers, concurrency, async ({ host, version }) => {
     const cwd = path.join(root, `${host}-${version}`)
-    for (const [phase, args] of [['types', ['tsc', '--noEmit']], ['build', ['matrix', 'build', 'app']]]) {
+    for (const [phase, args] of [
+      [
+        'types',
+        ['tsc', '--noEmit'],
+      ],
+      [
+        'build',
+        ['matrix', 'build', 'app'],
+      ],
+    ]) {
       try {
         await timings.measure(`${host}@${version}`, phase, () => execa('pnpm', ['exec', ...args], { cwd, timeout: 60_000 }))
         console.log(`Package host passed: ${host}@${version} ${phase}`)

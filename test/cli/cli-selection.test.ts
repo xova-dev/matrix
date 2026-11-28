@@ -24,20 +24,38 @@ vi.mock('@clack/prompts', async importOriginal => ({
 
 const config = {
   env: { VITE_PASSCODE: 'fixture-private-value' },
-  $env: { qa: { env: { VITE_ENDPOINT: 'qa-fixture' } } },
+  $env: {
+    qa: {
+      env: { VITE_ENDPOINT: 'qa-fixture' },
+    },
+  },
   projects: {
-    web: { targets: { dev: 'web-dev', build: 'web-build' } },
-    desktop: { targets: { dev: 'desktop-dev', build: 'desktop-build', credentials: 'generate-credentials' } },
+    web: {
+      targets: { dev: 'web-dev', build: 'web-build' },
+    },
+    desktop: {
+      targets: { dev: 'desktop-dev', build: 'desktop-build', credentials: 'generate-credentials' },
+    },
   },
   products: {
     app: {
       name: 'Example app',
       variants: {
         web: 'web',
-        desktop: { project: 'desktop', targets: { build: { dependsOn: ['web'] } } },
+        desktop: {
+          project: 'desktop',
+          targets: {
+            build: {
+              dependsOn: ['web'],
+            },
+          },
+        },
       },
     },
-    other: { name: 'Other app', variants: { web: 'web' } },
+    other: {
+      name: 'Other app',
+      variants: { web: 'web' },
+    },
   },
 }
 
@@ -58,8 +76,16 @@ async function executableTargets(targets: string[]): Promise<string> {
     appendFileSync('executed.log', process.env.MATRIX_TARGET + '\n');
   `)
   await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
-    projects: { web: { targets: Object.fromEntries(targets.map(target => [target, 'node record.mjs'])) } },
-    products: { app: { variants: { web: 'web' } } },
+    projects: {
+      web: {
+        targets: Object.fromEntries(targets.map(target => [target, 'node record.mjs'])),
+      },
+    },
+    products: {
+      app: {
+        variants: { web: 'web' },
+      },
+    },
   }))
   return path.join(cwd, 'executed.log')
 }
@@ -106,11 +132,23 @@ afterEach(async () => {
 
 describe('cli selection and execution plans', { timeout: processTestTimeout }, () => {
   it('runs a complete command without prompts and resolves the same plan outside a TTY', async () => {
-    const args = { command: 'build', product: 'app', variants: ['desktop'] }
+    const args = {
+      command: 'build',
+      product: 'app',
+      variants: ['desktop'],
+    }
     const direct = await resolveSelection(args)
     expect(select).not.toHaveBeenCalled()
     expect(terminalOutput).toEqual([])
-    expect(direct).toMatchObject({ env: 'production', plan: { tasks: [{ id: 'app:web:build' }, { id: 'app:desktop:build' }] } })
+    expect(direct).toMatchObject({
+      env: 'production',
+      plan: {
+        tasks: [
+          { id: 'app:web:build' },
+          { id: 'app:desktop:build' },
+        ],
+      },
+    })
     terminal(false)
     expect(await resolveSelection(args)).toEqual(direct)
   })
@@ -126,7 +164,14 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('credentials').mockResolvedValueOnce('run')
     const result = await resolveSelection({ variants: [] })
     expect(vi.mocked(select).mock.calls.flatMap(([options]) => options.options)).toContainEqual(expect.objectContaining({ value: 'credentials' }))
-    expect(result).toMatchObject({ variants: ['desktop'], plan: { tasks: [{ id: 'app:desktop:credentials' }] } })
+    expect(result).toMatchObject({
+      variants: ['desktop'],
+      plan: {
+        tasks: [
+          { id: 'app:desktop:credentials' },
+        ],
+      },
+    })
     expect(result!.plan.tasks).toHaveLength(1)
     expect(selectionCommand(result!)).toBe('matrix credentials app -v desktop -e development')
     await expect(resolveSelection({ command: 'credentials', product: 'app', variants: [] })).rejects.toThrow('--variant desktop')
@@ -134,8 +179,22 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
 
   it('labels the five standard actions without configuration and preserves their command names', async () => {
     await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
-      projects: { web: { targets: { test: 'test', build: 'build', preview: 'preview', dev: 'dev', dist: 'dist' } } },
-      products: { app: { variants: { web: 'web' } } },
+      projects: {
+        web: {
+          targets: {
+            test: 'test',
+            build: 'build',
+            preview: 'preview',
+            dev: 'dev',
+            dist: 'dist',
+          },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'web' },
+        },
+      },
     }))
     vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('run')
     await resolveSelection({ variants: [] })
@@ -149,17 +208,54 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   })
 
   it('resolves product, shared project and fallback labels across the full advertised scope', async () => {
-    const targets = { dev: 'dev', build: 'build', test: 'test', lint: 'lint', check: 'check', upload: 'upload' }
+    const targets = {
+      dev: 'dev',
+      build: 'build',
+      test: 'test',
+      lint: 'lint',
+      check: 'check',
+      upload: 'upload',
+    }
     await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
-      targetLabels: { build: '编译', lint: '检查代码', upload: '上传', ignored: '不是命令' },
-      projects: {
-        web: { targets, targetLabels: { dev: '本地开发', build: '构建网页', test: '网页测试', check: '网页检查', upload: '上传产物' } },
-        desktop: { targets, targetLabels: { 'dev': '本地开发', 'build': '构建桌面应用', 'upload': '上传产物', 'credentials:youdao': '配置凭证' } },
+      targetLabels: {
+        build: '编译',
+        lint: '检查代码',
+        upload: '上传',
+        ignored: '不是命令',
       },
-      products: { app: { targetLabels: { dev: '联调' }, variants: {
-        web: 'web',
-        desktop: { project: 'desktop', targets: { 'credentials:youdao': 'credentials' } },
-      } } },
+      projects: {
+        web: {
+          targets,
+          targetLabels: {
+            dev: '本地开发',
+            build: '构建网页',
+            test: '网页测试',
+            check: '网页检查',
+            upload: '上传产物',
+          },
+        },
+        desktop: {
+          targets,
+          targetLabels: {
+            'dev': '本地开发',
+            'build': '构建桌面应用',
+            'upload': '上传产物',
+            'credentials:youdao': '配置凭证',
+          },
+        },
+      },
+      products: {
+        app: {
+          targetLabels: { dev: '联调' },
+          variants: {
+            web: 'web',
+            desktop: {
+              project: 'desktop',
+              targets: { 'credentials:youdao': 'credentials' },
+            },
+          },
+        },
+      },
     }))
     async function menuHints(variants: string[]): Promise<Map<unknown, string | undefined>> {
       vi.mocked(select).mockClear().mockResolvedValueOnce('build').mockResolvedValueOnce('run')
@@ -202,7 +298,10 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   })
 
   it('auto-selects a sole product but still offers the action summary in the wizard', async () => {
-    await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({ ...config, products: { app: config.products.app } }))
+    await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
+      ...config,
+      products: { app: config.products.app },
+    }))
     vi.mocked(select).mockResolvedValueOnce('dev').mockResolvedValueOnce('run')
     expect(await resolveSelection({ variants: [] })).toMatchObject({ product: 'app', target: 'dev' })
     expect(select).toHaveBeenCalledTimes(2)
@@ -221,7 +320,11 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
       await expect(resolveSelection({ command: 'dev', variants: [] })).rejects.toThrow('Product is required')
     }
     await expect(resolveSelection({ command: 'dev', product: 'missing', variants: [] })).rejects.toThrow('Unknown product')
-    await expect(resolveSelection({ command: 'dev', product: 'app', variants: ['missing'] })).rejects.toThrow('Unknown variant')
+    await expect(resolveSelection({
+      command: 'dev',
+      product: 'app',
+      variants: ['missing'],
+    })).rejects.toThrow('Unknown variant')
     expect(select).not.toHaveBeenCalled()
     expect(terminalOutput).toEqual([])
   })
@@ -259,8 +362,17 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     terminal(false)
     const marker = await executableTargets(['build'])
     await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
-      projects: { web: { prepare: 'node record.mjs', targets: { build: 'node record.mjs' } } },
-      products: { app: { variants: { web: 'web' } } },
+      projects: {
+        web: {
+          prepare: 'node record.mjs',
+          targets: { build: 'node record.mjs' },
+        },
+      },
+      products: {
+        app: {
+          variants: { web: 'web' },
+        },
+      },
     }))
     vi.stubEnv('PLAN_PREPARE_UNRELATED', 'shell-only')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -270,7 +382,12 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     const plan = JSON.parse(String(log.mock.calls[0]![0]))
     expect(plan.preparations).toHaveLength(1)
     expect(plan).not.toHaveProperty('contexts')
-    expect(plan.preparations[0]).toMatchObject({ project: 'web', command: 'node record.mjs', beforeTask: 'app:web:build', env: { MATRIX_TARGET: 'build', MATRIX_PRODUCT_KEY: 'app', MATRIX_VARIANT: 'web' } })
+    expect(plan.preparations[0]).toMatchObject({
+      project: 'web',
+      command: 'node record.mjs',
+      beforeTask: 'app:web:build',
+      env: { MATRIX_TARGET: 'build', MATRIX_PRODUCT_KEY: 'app', MATRIX_VARIANT: 'web' },
+    })
     expect(plan.preparations[0].env).not.toHaveProperty('PLAN_PREPARE_UNRELATED')
     await runCli(['doctor'])
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -336,7 +453,9 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
       vi.mocked(select).mockResolvedValueOnce('dev')
     vi.mocked(select).mockImplementationOnce(async () => {
       await writeFile(blocked, '')
-      return phase === 'reload' ? 'build' : 'env'
+      return phase === 'reload'
+        ? 'build'
+        : 'env'
     })
     const running = runCli(['-p', 'app'])
     try {
@@ -355,7 +474,10 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     }
   })
 
-  it.each([['ACCESSIBLE', '1'], ['TERM', 'dumb']])('keeps static output when %s=%s', async (key, value) => {
+  it.each([
+    ['ACCESSIBLE', '1'],
+    ['TERM', 'dumb'],
+  ])('keeps static output when %s=%s', async (key, value) => {
     vi.stubEnv(key, value)
     vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('run')
     expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({ product: 'app' })
@@ -389,8 +511,18 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
       ...config,
       products: {
-        app: { ...config.products.app, $env: { production: { env: { PRODUCT_TOKEN: 'product-token-value' } } } },
-        other: { ...config.products.other, env: { OTHER_PRODUCT_ONLY: 'other-product-value' } },
+        app: {
+          ...config.products.app,
+          $env: {
+            production: {
+              env: { PRODUCT_TOKEN: 'product-token-value' },
+            },
+          },
+        },
+        other: {
+          ...config.products.other,
+          env: { OTHER_PRODUCT_ONLY: 'other-product-value' },
+        },
       },
     }))
     const selection = await resolveSelection({ command: 'build', product: 'app', variants: [] })

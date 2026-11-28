@@ -8,7 +8,10 @@ afterEach(() => vi.restoreAllMocks())
 
 function captureTimings() {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-  return { timings: createPackageTimings(), output: () => log.mock.calls.flat().join('\n') }
+  return {
+    timings: createPackageTimings(),
+    output: () => log.mock.calls.flat().join('\n'),
+  }
 }
 
 function command(source) {
@@ -75,10 +78,26 @@ it('finishes wall spans after cleanup and preserves cleanup failures', async () 
 })
 
 it.each([
-  ['unexpected success', () => command('console.error("expected")'), /expected/],
-  ['wrong diagnostic', () => command('console.error("unrelated"); process.exitCode = 1'), /expected/],
-  ['non-process error', () => Promise.reject(new Error('expected')), /expected/],
-  ['missing executable', () => execa('matrix-nonexistent-fixture-command'), /ENOENT/],
+  [
+    'unexpected success',
+    () => command('console.error("expected")'),
+    /expected/,
+  ],
+  [
+    'wrong diagnostic',
+    () => command('console.error("unrelated"); process.exitCode = 1'),
+    /expected/,
+  ],
+  [
+    'non-process error',
+    () => Promise.reject(new Error('expected')),
+    /expected/,
+  ],
+  [
+    'missing executable',
+    () => execa('matrix-nonexistent-fixture-command'),
+    /ENOENT/,
+  ],
 ])('does not classify %s as an expected rejection', async (_, operation, rejection) => {
   const { timings, output } = captureTimings()
   await expect(timings.measure('fixture', 'negative', operation, { rejection })).rejects.toThrow()
@@ -118,7 +137,11 @@ function interruptedCommand(exitCode, cancel) {
       ? { cancelSignal: controller.signal, gracefulCancel: true }
       : { timeout: 2000 }),
   })
-  return { subprocess, ready: subprocess.getOneMessage(), cancel: () => controller.abort(new Error('fixture cancellation')) }
+  return {
+    subprocess,
+    ready: subprocess.getOneMessage(),
+    cancel: () => controller.abort(new Error('fixture cancellation')),
+  }
 }
 
 // Windows cannot run a SIGTERM handler before forced termination. Graceful
@@ -131,7 +154,12 @@ it.skipIf(process.platform === 'win32').each([0, 17])('keeps a timed-out command
     .then(result => ({ result }), error => ({ error }))
   expect(await ready).toBe('ready')
   const error = await original
-  expect(error).toMatchObject({ timedOut: true, exitCode, stdout: 'public stdout', stderr: 'expected diagnostic' })
+  expect(error).toMatchObject({
+    timedOut: true,
+    exitCode,
+    stdout: 'public stdout',
+    stderr: 'expected diagnostic',
+  })
   expect((await measured).error).toBe(error)
   await expect(expectFailure(subprocess, /expected diagnostic/, 'timeout')).rejects.toBe(error)
   timings.report()
@@ -149,7 +177,13 @@ it.each([0, 17])('keeps a gracefully canceled command exiting %i failed', async 
   expect(await ready).toBe('ready')
   cancel()
   const error = await original
-  expect(error).toMatchObject({ isCanceled: true, isGracefullyCanceled: true, exitCode, stdout: 'public stdout', stderr: 'expected diagnostic' })
+  expect(error).toMatchObject({
+    isCanceled: true,
+    isGracefullyCanceled: true,
+    exitCode,
+    stdout: 'public stdout',
+    stderr: 'expected diagnostic',
+  })
   expect(error.cause).toMatchObject({ message: 'fixture cancellation' })
   expect((await measured).error).toBe(error)
   await expect(expectFailure(subprocess, /expected diagnostic/, 'cancel')).rejects.toBe(error)
