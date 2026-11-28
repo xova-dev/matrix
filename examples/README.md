@@ -59,8 +59,7 @@ following a configuration factory. Example URLs are public dummy data, not secre
   its own output and the dependent Web output. Web preview serves the built file.
 - Electron `check:types` additionally checks main/preload against generated
   declarations after preparation. The electron-vite host config is exercised by
-  real builds, not by this standalone config typecheck: the workspace intentionally
-  contains both Vite 7 and Vite 8 host types.
+  real builds, not by this standalone config typecheck.
 - `pnpm test:pack` verifies the published package surface and CLI shutdown.
 - On-demand `pnpm test:electron-web` installs the current tarball outside the workspace
   and runs real development/build/startup acceptance. Registry versions and

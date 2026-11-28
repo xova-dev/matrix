@@ -9,7 +9,7 @@
 
 Web 页面分别具有固定的 Alpha/Beta 页面标识，并显示真实 `virtual:matrix/runtime`。Electron main 使用 `virtual:matrix/runtime/main`，sandbox preload 使用 `virtual:matrix/runtime/preload`，通过 contextBridge 向页面提供验收快照。共享 Electron 通过配置选择开发地址或构建资源，不在应用代码里按产品写分支。
 
-electron-vite 5.0.0 的 peer 范围为 Vite 5–7，因此本例锁定 Vite 7.3.6；Matrix 核心的 Vite 8 集成测试仍保留。main/preload 分别使用 electron-vite 默认的 `MAIN_VITE_` / `PRELOAD_VITE_` 前缀，两者也能访问 `VITE_`；独立 Web 构建只能访问 `VITE_`。
+本例使用 electron-vite 6、Vite 8 和 Electron 45；旧版组合继续由独立打包消费者覆盖。main/preload 分别使用 electron-vite 默认的 `MAIN_VITE_` / `PRELOAD_VITE_` 前缀，两者也能访问 `VITE_`；独立 Web 构建只能访问 `VITE_`。
 
 ## 本地运行
 
@@ -56,7 +56,7 @@ pnpm test:electron-web
 5. 每次调用检查共享项目按产品／宿主上下文准备，并在启动任务前恢复当前上下文，不能用跨调用缓存掩盖配置切换问题。
 6. 每次开发启动或构建后，用 TypeScript 和真实生成声明检查 main/preload，关闭 `skipLibCheck`，不使用虚拟模块 paths 补丁。两份模块声明同时加载时应正确区分字段类型。
 
-`check:config` 独立检查 `matrix.config.ts`；`check:types` 再检查 main/preload 的实际生成声明。首次运行只需 `pnpm run prepare:projects`，不必启动开发或构建。验收专用的字段隔离、标量类型与只读反例探针位于 `acceptance/check-types.mjs`。scope 仍仅定义在 `electron.vite.config.ts` 中；该宿主配置由真实 electron-vite 构建验证，不混用根级 Vite 8 与本例 Vite 7 的插件类型做独立 tsc 检查。prepare 会执行配置代码和配置钩子，但不会启动 Electron 或开发服务器。
+`check:config` 独立检查 `matrix.config.ts`；`check:types` 使用 TypeScript 7 检查 main/preload 的实际生成声明，包括 `acceptance/scopes.ts` 中的字段隔离、标量类型与只读反例。首次运行只需 `pnpm run prepare:projects`，不必启动开发或构建。scope 仍仅定义在 `electron.vite.config.ts` 中；该宿主配置由真实 electron-vite 构建验证。prepare 会执行配置代码和配置钩子，但不会启动 Electron 或开发服务器。
 
 `matrix.config.ts` 显式列出两个产品及其差异，不通过工厂按产品名推导配置。通用布尔默认值放在根级 schema，产品值放在产品 `env`，环境差异放在 `$env`。普通构建和启动脚本位于 `scripts/` 与 Desktop 目录；验收编排、类型探针和应用报告采集位于 `acceptance/`。不要在已有构建产物的本地工作区直接运行 `verify`：它要求干净的临时消费项目，应使用根级 `pnpm test:electron-web`。
 

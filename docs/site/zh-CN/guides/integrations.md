@@ -16,7 +16,7 @@ Matrix 统一编排产品、variant、环境、任务、进程与产物。对外
 
 Matrix 从消费项目解析宿主；Electron 类型准备使用 electron-vite 对应的 Vite。框架插件需要满足各自的宿主依赖。测试版本、组合与覆盖项目见[测试矩阵](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix)。
 
-隔离的历史 Webpack fixture 将 `schema-utils` 固定到仓库锁文件使用的 `4.5.0`，因为 `4.8.1` 要求 `webpack ^5.112.0`。严格 peer 检查继续启用；该固定仅用于测试，不是发布包的依赖覆盖，也不改变宿主支持范围。
+隔离的历史 Webpack fixture 将 `schema-utils` 固定到 `4.5.0`，因为 `4.8.1` 要求 `webpack ^5.112.0`。严格 peer 检查继续启用；该固定仅用于测试，不是发布包的依赖覆盖，也不改变宿主支持范围。
 
 ## 原生 Vite 接入
 
@@ -75,7 +75,7 @@ matrix.isTest
 
 ## 原生 Nuxt 接入
 
-Nuxt 自己管理 `runtimeConfig` 契约、默认值、生成类型及应用 API。Matrix 在这条路径只给原生命令提供匹配的环境变量，不安装 Module、Vite 插件、虚拟模块或声明。常规 Nuxt 应用仍推荐原生接入，但不是强制选择。Nuxt 4.0.3 和 4.6.3 的隔离原生命令验证覆盖准备阶段，生产 runtimeConfig 和默认 Nitro Node server 由混合 SSR 主链验收；不代表每次包验收都验证原生 SPA 生成，也不逐个认证所有 Nuxt minor、builder 或 Nitro preset。
+Nuxt 自己管理 `runtimeConfig` 契约、默认值、生成类型及应用 API。Matrix 在这条路径只给原生命令提供匹配的环境变量，不安装 Module、Vite 插件、虚拟模块或声明。常规 Nuxt 应用仍推荐原生接入，但不是强制选择。Nuxt 4.0.3 和 4.7.0 的隔离原生命令验证覆盖准备阶段，生产 runtimeConfig 和默认 Nitro Node server 由混合 SSR 主链验收；不代表每次包验收都验证原生 SPA 生成，也不逐个认证所有 Nuxt minor、builder 或 Nitro preset。
 
 ```ts
 // nuxt.config.ts（也可以放在共享 Nuxt Layer）
@@ -179,7 +179,7 @@ SSR 应用导入与客户端导入使用同一公开构建快照，hydration 前
 
 ### 支持的管线
 
-混合接入支持声明范围 `^4.0.3` 内的 Nuxt Vite builder，独立包消费者验证 4.0.3 和 4.6.3 的 SSR、静态 SPA 与 Node Nitro，并非逐个验证中间 minor 或部署平台。其他 builder 和 `experimental.viteEnvironmentApi` 会明确拒绝，包括仅使用运行时的接入。
+混合接入支持声明范围 `^4.0.3` 内的 Nuxt Vite builder。4.0.3 和 4.7.0 的独立包消费者都会构建 SSR 应用，并用 Node 启动生成的 Nitro 服务。对于单独的 `ssr: false` SPA，包验收检查类型准备，完整矩阵还会运行 Nuxt 类型检查；两者都不会对该 SPA 执行 `nuxt generate`。这些检查不涵盖每个中间 minor 或部署平台。其他 builder 和 `experimental.viteEnvironmentApi` 会明确拒绝，包括仅使用运行时的接入。
 
 ## 不可变快照与 tree shaking
 
@@ -235,7 +235,7 @@ export default defineConfig({
 
 分别使用 `virtual:matrix/runtime/main` 和 `virtual:matrix/runtime/preload`。对应类型文件会生成到 `.matrix/types/matrix-runtime-main.d.ts` 和 `.matrix/types/matrix-runtime-preload.d.ts`。
 
-electron-vite 必须支持所选 Vite。Linux full 检查其配置、类型和虚拟模块，但不启动 Electron。真实 Electron 应用验收是独立的按需示例检查，不是默认 CI/发布门禁；版本及覆盖范围见[测试矩阵](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix)。
+使用 Vite 8 时应选择 electron-vite 6，而不是 5。完整测试会检查新旧组合的配置、类型和虚拟模块，但不启动 Electron。真实 Electron 应用验收是独立的按需示例检查，不是默认 CI/发布门禁；版本及覆盖范围见[测试矩阵](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix)。
 
 ## 类型准备
 

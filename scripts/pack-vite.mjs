@@ -6,19 +6,21 @@ import path from 'pathe'
 import { fixtureCode, writeFixture as write } from './pack-fixtures.mjs'
 import { runConsumers } from './pack-matrix.mjs'
 
-function fixture(root, tarball, version, electron, compatibility) {
+function fixture(root, tarball, { name, version, electron }, compatibility) {
   mkdirSync(root, { recursive: true })
   write(root, 'package.json', {
-    name: electron ? `electron-${version}` : `vite-${version}`,
+    name,
     private: true,
     type: 'module',
     dependencies: {
       '@xova/matrix': `file:${tarball}`,
-      ...compatibility.typecheck.dependencies,
+      ...(!electron && version === compatibility.hosts.vite.at(-1)
+        ? compatibility.typecheck.latestViteDependencies
+        : compatibility.typecheck.dependencies),
       'vite': version,
       // Rolldown's optional WASM binding also requires explicit peers in strict installs.
       ...(version.startsWith('8.') ? compatibility.vite8Dependencies : {}),
-      ...(electron ? { ...compatibility.electron.dependencies, 'electron-vite': electron } : {}),
+      ...(electron ? { ...compatibility.electron.dependencies, 'electron': electron.electron, 'electron-vite': electron.electronVite } : {}),
     },
   })
   write(root, 'matrix.config.mjs', `export default ${JSON.stringify({
@@ -281,7 +283,7 @@ async function verifyPreparationLifecycle(root, consumer, timings) {
   assert.equal(readFileSync(output, 'utf8'), types)
 }
 
-export async function verifyViteCompatibility(tarball, root, compatibility, concurrency, timings) {
+export function writeViteWorkspace(tarball, root, compatibility) {
   mkdirSync(root)
   write(root, 'package.json', { private: true })
   write(root, 'pnpm-workspace.yaml', [
@@ -297,10 +299,19 @@ export async function verifyViteCompatibility(tarball, root, compatibility, conc
   ].join('\n'))
   const consumers = [
     ...compatibility.hosts.vite.map(version => ({ name: `vite-${version}`, version })),
-    ...compatibility.electron.combinations.map(host => ({ name: `electron-${host.vite}`, version: host.vite, electron: host.electronVite })),
+    ...compatibility.electron.combinations.map(host => ({
+      name: `electron-${host.electron}-electron-vite-${host.electronVite}-vite-${host.vite}`,
+      version: host.vite,
+      electron: host,
+    })),
   ]
   for (const consumer of consumers)
-    fixture(path.join(root, consumer.name), tarball, consumer.version, consumer.electron, compatibility)
+    fixture(path.join(root, consumer.name), tarball, consumer, compatibility)
+  return consumers
+}
+
+export async function verifyViteCompatibility(tarball, root, compatibility, concurrency, timings) {
+  const consumers = writeViteWorkspace(tarball, root, compatibility)
   await timings.measure('vite-workspace', 'install', () => execa('pnpm', ['install', '--strict-peer-dependencies'], { cwd: root, timeout: 180_000 }))
 
   const failures = []

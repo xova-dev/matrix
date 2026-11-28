@@ -46,8 +46,8 @@ Native release-it uses the pinned preparation preset in `.release-it.json`. Prev
 
 All shared workflow and action calls pin the same full toolkit SHA whose remote CI has passed. Normal `mise exec -- pnpm check` needs no local toolkit binding. Optionally use `XOVA_ACTIONS_ROOT=../actions mise exec -- pnpm check` with that toolkit revision to validate the actual workflow/action contracts and configuration parser as well. Binding verification rejects a different HEAD or modified tracked files/index before reading contracts. Preparation remains independently pinned. Local fixtures and toolkit CI do not prove nested required-check names, Matrix-hosted execution, OIDC or deployment acceptance.
 
-Every package profile includes the host-free CLI consumer. Full includes all three electron-vite type-preparation combinations; package
-includes one representative combination, without launching Electron.
+Every package profile includes the host-free CLI consumer. Full includes all four electron-vite type-preparation combinations; package
+includes the single Electron combination marked `"package": true`, regardless of its position in the manifest. Neither profile launches Electron.
 The packaged POSIX process-group shutdown fixture runs on Linux and local macOS;
 its Windows skip is unchanged. Windows instead runs real cancellation, process-tree
 teardown, junction/cwd and side-effect regressions in the complete Vitest suite.
@@ -90,14 +90,14 @@ All profiles select versions from the same exact-version manifest:
 | -------- | ---------------------- | ----------------- | ----------------- | ----------------- | --------------------- | --------------- |
 | package  | Latest pinned (1)      | Latest pinned (1) | Latest pinned (1) | Latest pinned (1) | 1                     | 5               |
 | platform | Latest pinned Vite (1) | —                 | —                 | —                 | —                     | 1               |
-| full     | 8                      | 6                 | 2                 | 6                 | 3                     | 25              |
+| full     | 8                      | 6                 | 2                 | 6                 | 4                     | 26              |
 
 Counts exclude the shared CLI-only consumer and Nuxt consumers: full has two endpoints, package has the latest pinned endpoint (native and mixed checks share each installation). Platform installs no Nuxt or Electron consumer. Native Vite checks reuse each Vite consumer's installation. First/last refer to the pinned
 manifest, not a dynamically fetched registry version. Support ranges do not
 change with the selected profile. Vite 8 consumers explicitly install the WASM
 runtime peers pinned in the manifest, with strict peer checks still enabled.
-The host workspace pins `schema-utils` to `4.5.0`, the version in the repository
-lockfile, through `hostWorkspaceOverrides`. This keeps historical Webpack fixtures
+The host workspace pins `schema-utils` to `4.5.0` through
+`hostWorkspaceOverrides`. This keeps historical Webpack fixtures
 reproducible after `schema-utils@4.8.1` added a `webpack ^5.112.0` peer. Strict peer
 checks remain enabled; published dependencies and host support ranges do not change.
 
@@ -118,7 +118,7 @@ versions or an evenly spaced sample. The guards tolerate absent fields on old
 hosts. Matrix and its installed Unplugin adapter use the ordinary build/plugin
 API; esbuild's context API is not an additional sampling boundary for this runner.
 Every selected Vite/Rollup/Webpack/esbuild pin keeps the same typecheck and behavioral checks. Host sampling
-does not change a support range. `full` runs every retained pin and all three electron-vite combinations; `package` selects one manifest-pinned representative per host and one Nuxt endpoint. It retains real types/builds and mixed SSR/Node consumption, but leaves config permutations and the extended Nuxt negative suite to full. The retired `daily` profile fails with a migration hint rather than silently changing coverage.
+does not change a support range. `full` runs every retained pin and electron-vite combination; `package` selects one manifest-pinned representative per host and one Nuxt endpoint. It retains real types/builds and mixed SSR/Node consumption, but leaves config permutations and the extended Nuxt negative suite to full. The retired `daily` profile fails with a migration hint rather than silently changing coverage.
 `platform` is an installed-package contract smoke, not another host-version matrix:
 it reuses the latest pinned Vite fixture for preparation, strict types, dev transforms,
 builds, native integration and config selection, alongside the host-free CLI's
@@ -183,9 +183,9 @@ installation and workspace-root peer resolution disabled.
 
 | Host    | Version lines                                               | Pinned versions | Runner                   |
 | ------- | ----------------------------------------------------------- | --------------: | ------------------------ |
-| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.4; 7.0.0 / 7.3.7; 8.0.0 / 8.3.3 |               8 | `scripts/pack-vite.mjs`  |
-| Rollup  | 2.68.0 / 2.79.2; 3.0.0 / 3.29.5; 4.0.0 / 4.64.1             |               6 | `scripts/pack-hosts.mjs` |
-| Webpack | 5.100.1 / 5.111.1                                           |               2 | `scripts/pack-hosts.mjs` |
+| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.6; 7.0.0 / 7.3.8; 8.0.0 / 8.4.0 |               8 | `scripts/pack-vite.mjs`  |
+| Rollup  | 2.68.0 / 2.80.0; 3.0.0 / 3.30.0; 4.0.0 / 4.68.8             |               6 | `scripts/pack-hosts.mjs` |
+| Webpack | 5.100.1 / 5.113.0                                           |               2 | `scripts/pack-hosts.mjs` |
 | esbuild | 0.12.0; 0.14.0 / 0.14.54; 0.19.0 / 0.19.12; 0.28.2          |               6 | `scripts/pack-hosts.mjs` |
 
 Every version selected by a profile runs its row's checks below. A dash means that the check
@@ -206,13 +206,15 @@ is outside this package matrix; it is not a compatibility claim.
 
 The shared typecheck baseline is TypeScript 5.9.3, `@types/node` 22.18.0,
 ES2022, ESNext modules, Bundler resolution, `strict: true`, and
-`skipLibCheck: false`. A separate CLI-only consumer installs none of the five
+`skipLibCheck: false`. The latest standalone Vite consumer uses TypeScript 7.0.2
+and `@types/node` 26.6.11 with the same strict options. This tests declarations,
+not the Node 26 runtime. A separate CLI-only consumer installs none of the five
 hosts and verifies exports, configuration isolation, preparation, doctor, and
 process shutdown.
 
 ### Native host integration
 
-`scripts/pack-nuxt.mjs` runs one mixed SSR/Layer production chain per Nuxt endpoint (4.0.3 and 4.6.3). It covers repeated Layer/application Module registration, custom `srcDir`, scope/output, cross-product optional declarations, late Nuxt hooks and two product builds. Alpha uses generated types; Beta explicitly combines `project.typegen: false` with Module `types: false`, retaining the shared prepared contract. Both builds include local, installed-package and controlled HTTP remote Layers, and verify emitted Layer values and product/private isolation. Actual client/server Vite pipelines must expose identical snapshots/prefixes; value/prefix divergence still needs real build rejection. Preparation remains config-only, without compiling the app or starting a Vite server.
+`scripts/pack-nuxt.mjs` runs one mixed SSR/Layer production chain per Nuxt endpoint (4.0.3 and 4.7.0). It covers repeated Layer/application Module registration, custom `srcDir`, scope/output, cross-product optional declarations, late Nuxt hooks and two product builds. Alpha uses generated types; Beta explicitly combines `project.typegen: false` with Module `types: false`, retaining the shared prepared contract. Both builds include local, installed-package and controlled HTTP remote Layers, and verify emitted Layer values and product/private isolation. Actual client/server Vite pipelines must expose identical snapshots/prefixes; value/prefix divergence still needs real build rejection. Preparation remains config-only, without compiling the app or starting a Vite server.
 
 The main fixture explicitly declares its application `rootDir`. A standalone native reproduction with a `.ts` root config, custom `srcDir` and object-exported HTTP Layer observed Nuxt 4.0.3 change the default `rootDir` to its remote cache on repeated same-process `loadNuxt` calls, even with `ready: false` and no Matrix Module. Nuxt 4.6.3 retained the application root in that reproduction. This suite verifies the explicit-root combination; it does not certify the affected default-root combination or fix upstream config caching.
 
@@ -233,7 +235,7 @@ checks. Both applications and products remain in normal shared preparation;
 the collision diagnostics, private-value exclusion and valid-declaration
 preservation assertions are unchanged.
 
-In `full`, both Nuxt endpoints retain a real unequal-alias preparation rejection to verify strict collection wiring. The 4.0.3 consumer additionally checks cross-product collection/merging; 4.6.3 checks schema-only collection. These paths use the same Matrix merge/generator tested above, so repeating every input permutation on both host versions is unnecessary. Each retained package rejection still checks both diagnostic keys, excludes collision values and preserves valid declarations. Full runtime-only builds independently reject aliases. Bare Vite defaults and legacy untyped collisions remain covered for other adapters.
+In `full`, both Nuxt endpoints retain a real unequal-alias preparation rejection to verify strict collection wiring. The 4.0.3 consumer additionally checks cross-product collection/merging; the higher endpoint checks schema-only collection. These paths use the same Matrix merge/generator tested above, so repeating every input permutation on both host versions is unnecessary. Each retained package rejection still checks both diagnostic keys, excludes collision values and preserves valid declarations. Full runtime-only builds independently reject aliases. Bare Vite defaults and legacy untyped collisions remain covered for other adapters.
 
 The mixed production chain includes the default Nitro Node server: `server/api` and Nitro plugins directly import the scoped virtual module and reuse the app snapshot. A real development run verifies the snapshot is initialized before Nitro handles requests. Each emitted product artifact starts directly with Node, twice with different deployment env, without Matrix context. SSR HTML, client assets, API responses and a Nitro-plugin response header verify selected-product values, public/private separation, immutable build snapshots and independent native runtimeConfig overrides. Other Nitro presets reject direct Matrix imports; a Cloudflare negative fixture checks the diagnostic, not Cloudflare deployment support. SPA generation without direct Nitro imports remains supported.
 
@@ -247,12 +249,15 @@ that explicit prepare and automatic collection do not load the host before the
 native build command. Existing enhanced fixtures run unchanged before this path.
 
 Full retains both Nuxt endpoints: 4.0.3 (the tested lower
-bound) and 4.6.3 (a representative later minor), with exact pins and vue-tsc in
+bound) and 4.7.0 (a representative later minor), with exact pins and vue-tsc in
 `compatibility-matrix.json`. The historical 4.0.3 fixture pins its compatible
 `@nuxt/cli` to 3.27.0 instead of installing the later CLI's incompatible schema
-peer; strict peer checks remain enabled. Nuxt fixtures also install the manifest's
+peer; later Nuxt consumers explicitly supply their required Rolldown peer rather
+than relying on an undeclared transitive installation. Strict peer checks remain enabled. Nuxt fixtures also install the manifest's
 WASM runtime peers. These are test-only settings, not published dependency overrides.
 These exact test pins are within the optional Nuxt peer range and do not certify every intervening minor or Nitro preset. The mixed chain keeps native runtimeConfig fields alongside Matrix's immutable snapshot. Each product's identical Node artifact starts twice without Matrix context, consumes distinct deployment `NUXT_PUBLIC_NATIVE_API` and private-token overrides, and retains its file fingerprint. SSR HTML, every referenced client asset, API responses and the Nitro-plugin header must deliver the product snapshot without private/internal fields. Runtime-only, missing-context, duplicate-plugin, collision, unsupported preset and environment-API guards retain their meaningful real-process regressions; Vite/Nitro-only failures still execute builds where preparation cannot detect them.
+
+The artifact fingerprint covers regular file contents and symlink targets without following links. The fixture regression checks that changing an artifact file or repointing a directory link changes the fingerprint, while changing a file outside the artifact does not.
 
 The automated package suite inspects HTTP/SSR responses and client assets. It is not browser hydration/interaction/navigation acceptance; run those separately against the emitted Node server. The reduced suite does not repeatedly certify static SPA generation. Nuxt application typechecks retain Nuxt's generated compiler settings, not the Matrix contract consumer's independent `skipLibCheck: false` baseline.
 
@@ -271,14 +276,16 @@ An explicitly gated filesystem check also verifies SIGINT/SIGTERM cancellation a
 
 ### Electron combinations
 
-Full runs these three combinations with Electron 44.4.5 and
-`@swc/core` 1.16.13 installed; it does not download or launch Electron:
+A fixture regression checks that combinations sharing Vite get separate consumer directories and package names without expanding the install matrix.
 
-| electron-vite | Vite  | Checks                                                   |
-| ------------- | ----- | -------------------------------------------------------- |
-| 2.3.0         | 5.1.0 | Three-context preparation, plugin types, scope isolation |
-| 3.1.0         | 6.0.0 | Three-context preparation, plugin types, scope isolation |
-| 5.0.0         | 7.0.0 | Three-context preparation, plugin types, scope isolation |
+Full runs these combinations with `@swc/core` 1.16.13 installed; it does not download or launch the Electron binary:
+
+| electron-vite | Vite  | Electron | Checks                                                   |
+| ------------- | ----- | -------- | -------------------------------------------------------- |
+| 2.3.0         | 5.1.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
+| 3.1.0         | 6.0.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
+| 5.0.0         | 7.0.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
+| 6.0.0         | 8.4.0 | 45.5.0   | Three-context preparation, plugin types, scope isolation |
 
 `pnpm test:electron-web` separately tests real development, builds, and
 application startup using the locked

@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/main/**/*.ts", ".matrix/types/**/*.d.ts"]
+  "include": ["src/main/**/*.ts", ".matrix/types/**/*.d.ts", "../../acceptance/scopes.ts"]
 }

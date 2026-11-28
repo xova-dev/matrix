@@ -24,6 +24,7 @@ export default antfu(
   },
   {
     rules: {
+      'antfu/reasonable-newline': 'off',
       'no-console': 'off',
     },
   },

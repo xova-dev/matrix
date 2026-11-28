@@ -8,7 +8,7 @@ export default defineConfig({
     plugins: [matrix({ scope: 'main' })],
     build: {
       outDir: 'dist/main',
-      rollupOptions: { input: resolve('src/main/index.ts') },
+      rolldownOptions: { input: resolve('src/main/index.ts') },
     },
   },
   preload: {
@@ -16,7 +16,7 @@ export default defineConfig({
     build: {
       outDir: 'dist/preload',
       externalizeDeps: false,
-      rollupOptions: { input: resolve('src/preload/index.ts') },
+      rolldownOptions: { input: resolve('src/preload/index.ts') },
     },
   },
 })

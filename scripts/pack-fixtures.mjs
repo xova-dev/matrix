@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import path from 'pathe'
 
 export function writeFixture(root, name, content) {
@@ -8,8 +9,24 @@ export function writeFixture(root, name, content) {
   writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content))
 }
 
-export function fixtureFiles(root) {
+function fixtureFiles(root) {
   return readdirSync(root, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? fixtureFiles(path.join(root, entry.name)) : [path.join(root, entry.name)])
+}
+
+export function fixtureFingerprint(root) {
+  const hash = createHash('sha256')
+  for (const file of fixtureFiles(root).sort()) {
+    const name = path.relative(root, file)
+    const entry = lstatSync(file)
+    if (entry.isSymbolicLink()) {
+      hash.update(JSON.stringify([name, 'link', readlinkSync(file)]))
+    }
+    else {
+      assert.ok(entry.isFile(), `Unexpected artifact entry: ${name}`)
+      hash.update(JSON.stringify([name, 'file', createHash('sha256').update(readFileSync(file)).digest('hex')]))
+    }
+  }
+  return hash.digest('hex')
 }
 
 export function fixtureCode(root, pattern = /\.(?:html|m?js|json)$/) {

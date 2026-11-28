@@ -50,7 +50,7 @@ async function main(): Promise<void> {
         const vite = await import(pathToFileURL(viteEntry).href) as Partial<ViteApi> & { default?: Partial<ViteApi> }
         const resolveConfig = vite.resolveConfig ?? vite.default?.resolveConfig
         if (typeof resolveConfig !== 'function')
-          throw new Error(`Vite at ${viteEntry} does not expose resolveConfig`)
+          throw new TypeError(`Vite at ${viteEntry} does not expose resolveConfig`)
         const inline = { configFile: request.host.configFile, mode: request.mode, logLevel: 'silent' as const }
         const command = request.command ?? 'serve'
         const nodeEnv = request.nodeEnv ?? 'development'

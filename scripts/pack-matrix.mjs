@@ -1,12 +1,15 @@
-import compatibility from './compatibility-matrix.json' with { type: 'json' }
+import manifest from './compatibility-matrix.json' with { type: 'json' }
 
 const nuxtLayers = ['ts-mjs', 'mjs-ts', 'explicit-candidates', 'explicit-outside', 'explicit-symlink']
 
-export function selectCompatibility(profile) {
+export function selectCompatibility(profile, compatibility = manifest) {
   if (profile === 'daily')
     throw new Error('The daily profile has retired. Use full for compatibility or package for tarball acceptance.')
   if (!['full', 'package', 'platform'].includes(profile))
     throw new Error(`Unknown compatibility profile: ${profile}`)
+  const packageElectron = compatibility.electron.combinations.filter(combination => combination.package === true)
+  if (packageElectron.length !== 1)
+    throw new Error(`Expected exactly one Electron combination with package: true; found ${packageElectron.length}`)
   const hosts = Object.fromEntries(Object.entries(compatibility.hosts).map(([host, pins]) => {
     const versions = [...pins].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     if (profile === 'full')
@@ -22,7 +25,7 @@ export function selectCompatibility(profile) {
     configSelection: profile !== 'package',
     electron: {
       ...compatibility.electron,
-      combinations: profile === 'platform' ? [] : profile === 'package' ? compatibility.electron.combinations.slice(-1) : compatibility.electron.combinations,
+      combinations: profile === 'platform' ? [] : profile === 'package' ? packageElectron : compatibility.electron.combinations,
     },
     nuxt: {
       ...compatibility.nuxt,

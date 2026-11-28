@@ -14,14 +14,14 @@
     "verify": "node acceptance/verify.mjs"
   },
   "devDependencies": {
-    "@types/node": "24.19.0",
+    "@types/node": "24.19.4",
     "@xova/matrix": "workspace:*",
-    "electron": "44.4.5",
-    "electron-builder": "26.15.3",
-    "electron-vite": "5.0.0",
-    "execa": "10.0.1",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "execa": "10.2.1",
     "pathe": "2.0.3",
-    "typescript": "6.0.3",
-    "vite": "7.3.6"
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
   }
 }

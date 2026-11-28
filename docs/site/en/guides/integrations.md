@@ -16,7 +16,7 @@ Node.js `>=22.18.0` is required. Each host is an optional peer dependency instal
 
 Matrix resolves hosts from the consumer; Electron type preparation uses electron-vite's Vite. Framework plugins must satisfy their own host dependencies. See the [test matrix](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix) for pinned versions, combinations, and checks.
 
-The isolated historical Webpack fixtures pin `schema-utils` to `4.5.0`, matching the repository lockfile, because `4.8.1` requires `webpack ^5.112.0`. Strict peer checks remain enabled. This is a test-fixture pin, not a published dependency override or a change to the supported host ranges.
+The isolated historical Webpack fixtures pin `schema-utils` to `4.5.0` because `4.8.1` requires `webpack ^5.112.0`. Strict peer checks remain enabled. This is a test-fixture pin, not a published dependency override or a change to the supported host ranges.
 
 ## Native Vite integration
 
@@ -75,7 +75,7 @@ The same factory is available from @xova/matrix/rollup, @xova/matrix/webpack, an
 
 ## Native Nuxt integration
 
-Nuxt owns its `runtimeConfig` contract, defaults, generated types, and application API. Matrix only supplies matching environment variables to native commands; no Matrix Module, Vite plugin, virtual module, or generated declaration is involved on this path. Native integration remains recommended, not mandatory, for ordinary Nuxt applications. Isolated command preparation is tested with Nuxt 4.0.3 and 4.6.3; the mixed SSR chain owns production runtimeConfig and default Nitro Node-server verification. This does not certify native SPA generation in every package run, every Nuxt minor, builder, or Nitro preset.
+Nuxt owns its `runtimeConfig` contract, defaults, generated types, and application API. Matrix only supplies matching environment variables to native commands; no Matrix Module, Vite plugin, virtual module, or generated declaration is involved on this path. Native integration remains recommended, not mandatory, for ordinary Nuxt applications. Isolated command preparation is tested with Nuxt 4.0.3 and 4.7.0; the mixed SSR chain owns production runtimeConfig and default Nitro Node-server verification. This does not certify native SPA generation in every package run, every Nuxt minor, builder, or Nitro preset.
 
 ```ts
 // nuxt.config.ts (or a shared Nuxt Layer)
@@ -179,7 +179,7 @@ Direct imports from `server/api` and Nitro plugins are additionally supported fo
 
 ### Supported pipelines
 
-Mixed integration supports the Nuxt Vite builder within the declared `^4.0.3` range, with packed 4.0.3 and 4.6.3 consumers covering SSR, static SPA, and Node Nitro, not every intermediate minor or deployment platform. Other builders and `experimental.viteEnvironmentApi` are explicitly rejected, including runtime-only use.
+Mixed integration supports the Nuxt Vite builder within the declared `^4.0.3` range. Packed consumers at 4.0.3 and 4.7.0 build the SSR application and run the generated Nitro server on Node. For the separate `ssr: false` SPA, the package suite checks type preparation, and the full profile also runs Nuxt typechecking; neither runs `nuxt generate` on that SPA. These checks do not cover every intermediate minor or deployment platform. Other builders and `experimental.viteEnvironmentApi` are explicitly rejected, including runtime-only use.
 
 ## Immutable snapshots and tree shaking
 
@@ -235,7 +235,7 @@ export default defineConfig({
 
 Import `virtual:matrix/runtime/main` and `virtual:matrix/runtime/preload` respectively. Their declarations are generated as `.matrix/types/matrix-runtime-main.d.ts` and `.matrix/types/matrix-runtime-preload.d.ts`.
 
-electron-vite must support the selected Vite version. Linux full checks its configuration, types and virtual modules without launching Electron. Real Electron application acceptance is a separate on-demand example check, not a default CI/publication gate; see the [test matrix](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix) for their versions and scope.
+For Vite 8, use electron-vite 6 rather than 5. The full profile checks configuration, types and virtual modules for the new and retained combinations without launching Electron. Real Electron application acceptance is a separate on-demand example check, not a default CI/publication gate; see the [test matrix](https://github.com/xova-dev/matrix/blob/main/test/README.md#compatibility-matrix) for versions and scope.
 
 ## Type preparation
 

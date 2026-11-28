@@ -157,7 +157,10 @@ export async function verifyNuxtLayerSelection(cwd, version, run, scenarios, ver
       const declaration = readFileSync(output, 'utf8')
       for (const field of ['enabled: boolean', 'count: number', 'marker: string', 'nested: string', 'package: string', 'remote: string', 'second: string'])
         assert.ok(declaration.includes(`readonly ${field}`), `${scenario} omitted Layer field ${field}`)
-      assert.equal(declaration.includes('readonly first: string'), version === '4.6.3', 'Root env merging must use the selected Nuxt version')
+      if (version === '4.0.3')
+        assert.doesNotMatch(declaration, /\bfirst\s*(?:\?\s*)?:/, `${scenario} unexpectedly exposed first`)
+      else
+        assert.match(declaration, /\breadonly\s+first\s*:\s*string[ \t]*(?:;[ \t]*)?$/m, `${scenario} must expose first as a required string`)
       assert.doesNotMatch(declaration, /LAYER_PRIVATE_SENTINEL|privateToken/)
       write(root, `local/nuxt.config.${layerExtension}`, 'throw new Error("Layer config failure")')
       await run(`layers-${scenario}-failure`, ['exec', 'matrix', 'prepare'], root, { rejection: /Layer config failure/ })

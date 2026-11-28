@@ -4,6 +4,10 @@
       "@types/node": "22.18.0",
       "typescript": "5.9.3"
     },
+    "latestViteDependencies": {
+      "@types/node": "26.6.11",
+      "typescript": "7.0.2"
+    },
     "compilerOptions": {
       "target": "ES2022",
       "module": "ESNext",
@@ -24,23 +28,23 @@
       "5.1.0",
       "5.4.21",
       "6.0.0",
-      "6.4.4",
+      "6.4.6",
       "7.0.0",
-      "7.3.7",
+      "7.3.8",
       "8.0.0",
-      "8.3.3"
+      "8.4.0"
     ],
     "rollup": [
       "2.68.0",
-      "2.79.2",
+      "2.80.0",
       "3.0.0",
-      "3.29.5",
+      "3.30.0",
       "4.0.0",
-      "4.64.1"
+      "4.68.8"
     ],
     "webpack": [
       "5.100.1",
-      "5.111.1"
+      "5.113.0"
     ],
     "esbuild": [
       "0.12.0",
@@ -53,21 +57,29 @@
   },
   "electron": {
     "dependencies": {
-      "@swc/core": "1.16.13",
-      "electron": "44.4.5"
+      "@swc/core": "1.16.13"
     },
     "combinations": [
       {
+        "electron": "44.11.6",
         "electronVite": "2.3.0",
         "vite": "5.1.0"
       },
       {
+        "electron": "44.11.6",
         "electronVite": "3.1.0",
         "vite": "6.0.0"
       },
       {
+        "electron": "44.11.6",
         "electronVite": "5.0.0",
         "vite": "7.0.0"
+      },
+      {
+        "electron": "45.5.0",
+        "electronVite": "6.0.0",
+        "vite": "8.4.0",
+        "package": true
       }
     ]
   },
@@ -82,8 +94,13 @@
     },
     "versions": [
       "4.0.3",
-      "4.6.3"
+      "4.7.0"
     ],
+    "consumerPeers": {
+      "4.7.0": {
+        "rolldown": "1.2.19"
+      }
+    },
     "overrides": {
       "4.0.3": {
         "@nuxt/cli": "3.27.0"

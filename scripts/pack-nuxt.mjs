@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import net from 'node:net'
 import { delimiter } from 'node:path'
@@ -8,8 +7,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { execa } from 'execa'
 import path from 'pathe'
 import { isAlive, killProcessGroup, withTimeout } from './pack-cli.mjs'
-import { fixtureCode as code, fixtureFiles, writeFixture as write } from './pack-fixtures.mjs'
+import { fixtureCode as code, fixtureFingerprint, writeFixture as write } from './pack-fixtures.mjs'
 import { verifyNuxtLayerSelection } from './pack-nuxt-layers.mjs'
+
+function consumerEnv(cwd) {
+  return { PATH: `${path.join(cwd, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}` }
+}
 
 async function freePort() {
   const reservation = net.createServer()
@@ -157,13 +160,7 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
 
 async function verifyNodeOutput(root, project, product, timings, consumer) {
   const output = path.join(project, '.output')
-  const fingerprint = () => {
-    const hash = createHash('sha256')
-    for (const file of fixtureFiles(output).sort())
-      hash.update(path.relative(output, file)).update('\0').update(readFileSync(file))
-    return hash.digest('hex')
-  }
-  const before = fingerprint()
+  const before = fixtureFingerprint(output)
   for (const name of ['first', 'second']) {
     const apiBase = `${name}-deployment`
     const env = { ...process.env, NUXT_PUBLIC_API_BASE: apiBase, NUXT_PUBLIC_NATIVE_API: apiBase, NUXT_PUBLIC_MATRIX_API: 'DEPLOYMENT_MUST_NOT_CHANGE_SNAPSHOT', NUXT_PRIVATE_TOKEN: `${name}-private-deployment` }
@@ -199,7 +196,7 @@ async function verifyNodeOutput(root, project, product, timings, consumer) {
         assert.match(next, new RegExp(`${product}-snapshot`))
     })
   }
-  assert.equal(fingerprint(), before, 'Deployment overrides must not rebuild or mutate the artifact')
+  assert.equal(fixtureFingerprint(output), before, 'Deployment overrides must not rebuild or mutate the artifact')
   assert.equal(existsSync(path.join(root, '.matrix')), false)
 }
 
@@ -370,7 +367,7 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
     cwd: workspace,
     label: `nuxt-${version} Matrix dev`,
     timing: { timings, consumer: `nuxt-${version}`, phase: 'mixed-dev' },
-    env: { PATH: `${path.join(cwd, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}` },
+    env: consumerEnv(cwd),
   }, async ({ response, body: html }, request) => {
     assert.match(html, /alpha-snapshot/)
     assert.match(html, /alpha-vite/)
@@ -431,7 +428,7 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
       ['schema', () => { matrixConfig.envSchema.NUXT_PUBLIC_TYPED_COUNT = { type: 'number', optional: true } }, ['NUXT_PUBLIC_TYPED_COUNT', 'VITE_TYPED_COUNT']],
     ]) {
       // Both hosts exercise strict collection; the shared merge/schema rules run in Vitest.
-      if ((name === 'cross-product' && version !== '4.0.3') || (name === 'schema' && version !== '4.6.3'))
+      if ((name === 'cross-product' && version !== '4.0.3') || (name === 'schema' && version === '4.0.3'))
         continue
       const original = JSON.stringify(matrixConfig)
       try {
@@ -507,6 +504,7 @@ async function verifyNuxtEndpoints(tarball, root, compatibility, timings) {
           ...compatibility.typecheck.dependencies,
           ...compatibility.vite8Dependencies,
           ...compatibility.nuxt.dependencies,
+          ...compatibility.nuxt.consumerPeers[version],
           'matrix-test-layer': 'file:./fixture-layer',
         },
       })
@@ -521,7 +519,8 @@ async function verifyNuxtEndpoints(tarball, root, compatibility, timings) {
         '  esbuild: true',
         `overrides: ${JSON.stringify(compatibility.nuxt.overrides?.[version] ?? {})}`,
       ].join('\n'))
-      const run = (phase, args, directory = cwd, { env, ...expectation } = {}) => timings.measure(`nuxt-${version}`, phase, () => execa('pnpm', args, { cwd: directory, env, timeout: 180_000 }), expectation)
+      const env = consumerEnv(cwd)
+      const run = (phase, args, directory = cwd, expectation) => timings.measure(`nuxt-${version}`, phase, () => execa('pnpm', args, { cwd: directory, env, timeout: 180_000 }), expectation)
       await run('install', ['install', '--strict-peer-dependencies'])
       await verifyNativeNuxt(cwd, run)
       await verifyNuxtLayerSelection(cwd, version, run, compatibility.nuxt.checks.layers, remote => verifyMixedNuxt(cwd, version, run, remote, compatibility.nuxt.checks.extended, timings))
