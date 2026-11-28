@@ -45,9 +45,6 @@ export function killProcessGroup(pid, signal = 'SIGKILL') {
 }
 
 export async function verifyShutdown(cli, cwd) {
-  if (process.platform === 'win32') {
-    return false
-  }
   mkdirSync(cwd)
   const names = ['first', 'second']
   for (const name of names)
@@ -71,14 +68,42 @@ export async function verifyShutdown(cli, cwd) {
   writeFileSync(path.join(cwd, 'service.mjs'), [
     'import { renameSync, writeFileSync } from "node:fs";',
     'const name = process.env.MATRIX_VARIANT;',
+    'const marker = name + (process.platform === "win32" ? "-" + process.env.MATRIX_TEST_ROUND : "") + ".pid";',
     'process.once("SIGTERM", () => setTimeout(() => {',
     '  writeFileSync(name + ".closed", "cleaned");',
     '  process.exit(0);',
     '}, 50));',
+    'if (process.platform === "win32" && name === "first") {',
+    '  const log = () => process.stdout.write(process.env.MATRIX_TEST_LOG_MARKER + "\\n");',
+    '  process.on("SIGINT", log);',
+    '  setInterval(log, 10);',
+    '  log();',
+    '}',
     'setInterval(() => {}, 1000);',
-    'writeFileSync(name + ".pid.tmp", String(process.pid));',
-    'renameSync(name + ".pid.tmp", name + ".pid");',
+    'writeFileSync(marker + ".tmp", String(process.pid));',
+    'renameSync(marker + ".tmp", marker);',
   ].join(String.fromCharCode(10)))
+
+  if (process.platform === 'win32') {
+    const result = execaSync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      fileURLToPath(new URL('./pack-windows-interrupt.ps1', import.meta.url)),
+      process.execPath,
+      cli,
+      cwd,
+    ], { stdio: 'inherit', reject: false, timeout: 180_000 })
+    if (result.failed) {
+      const diagnostic = path.join(cwd, 'interrupt-error.txt')
+      throw new Error(existsSync(diagnostic)
+        ? readFileSync(diagnostic, 'utf8')
+        : result.shortMessage, { cause: result })
+    }
+    return true
+  }
 
   let stopped = false
   let interruption

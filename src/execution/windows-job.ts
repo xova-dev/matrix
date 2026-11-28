@@ -7,6 +7,8 @@ import { withCleanup } from '../utils/errors.js'
 import { createProcessChannel, readMessages } from './channel.js'
 import { windowsJobScript } from './windows-job-script.js'
 
+const windowsControlCExit = 0xC000013A
+
 /** Quote one Windows executable argument (shell command bodies are passed verbatim). */
 export function quoteWindowsArgument(value: string): string {
   return `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1')}"`
@@ -45,6 +47,7 @@ export function startWindowsJob(application: string, command: string, cwd: strin
     let channel: Awaited<ReturnType<typeof createProcessChannel>> | undefined
     let supervisor: (Promise<unknown> & { kill: (signal: 'SIGKILL') => boolean }) | undefined
     let closed: Promise<void> | undefined
+    let ownerExited = false
     try {
       channel = await createProcessChannel()
       // Keep the helper process-scoped: a killed coordinator cannot leave an
@@ -65,30 +68,45 @@ export function startWindowsJob(application: string, command: string, cwd: strin
         stdin,
         stdout: 'inherit',
         stderr: 'inherit',
+        cleanup: false,
         reject: false,
         windowsHide: true,
       })
       supervisor = owner
+      const exited = owner.then((result) => {
+        ownerExited = true
+        return result
+      })
       let certified = false
       let controlClosed: Promise<void> | undefined
       closed = withCleanup(async () => {
-        const result = await owner
+        const result = await exited
+        if (!controlClosed)
+          return
         // Process exit and pipe data arrive on independent OS handles. Consume
         // the final acknowledgement before judging the supervisor's exit.
-        if (controlClosed)
-          await within(controlClosed, 5_000, 'Windows owner control channel did not close')
+        await within(controlClosed, 5_000, 'Windows owner control channel did not close')
         if (!certified)
           throw new Error('Windows process owner exited without certifying an empty job')
         if (result.failed)
           throw new Error('Windows process owner failed after draining its job')
       }, () => channel?.close())
       void closed.catch((error) => {
-        rejectResult(error)
+        if (controlClosed)
+          rejectResult(error)
       })
       const socket = await within(Promise.race([
         channel.connected,
-        closed.then(() => { throw new Error('Windows process owner exited before connecting') }),
+        exited.then(() => undefined),
       ]), 30_000, 'Windows process owner did not connect')
+      if (!socket || ownerExited) {
+        const exit = await exited
+        if (exit.exitCode === undefined || (exit.exitCode >>> 0) !== windowsControlCExit)
+          throw new Error(`Windows process owner exited before connecting (${exit.code ?? exit.exitCode ?? exit.signal ?? 'unknown status'})`)
+        await closed
+        resolveResult({ signal: 'SIGINT' })
+        return
+      }
       controlClosed = new Promise<void>((resolve) => {
         socket.once('close', resolve)
       })
@@ -119,17 +137,13 @@ export function startWindowsJob(application: string, command: string, cwd: strin
       return { socket, closed, owner }
     }
     catch (error) {
-      // Startup owns its failure. Teardown must not race it with a secondary
-      // "missing certificate" error or skip stopping the owner on a pipe error.
       rejectResult(error)
-      return withCleanup(() => {
-        throw error
-      }, async () => {
-        if (supervisor && closed)
-          await terminateOwner(supervisor, closed)
-        else
-          await channel?.close()
-      })
+      if (supervisor && closed && !ownerExited)
+        await terminateOwner(supervisor, closed)
+      else if (closed)
+        await closed
+      else
+        await channel?.close()
     }
   })()
   void started.catch((error) => {
@@ -140,7 +154,10 @@ export function startWindowsJob(application: string, command: string, cwd: strin
     result,
     dispose: () => cleanup ??= (async () => {
       stopping = true
-      const { socket, closed, owner } = await started
+      const active = await started
+      if (!active)
+        return
+      const { socket, closed, owner } = active
       socket.write('stop\n')
       // A failed owner cannot certify release; session retains its workspace lock.
       try {

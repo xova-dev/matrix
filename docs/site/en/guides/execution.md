@@ -75,6 +75,8 @@ Process ownership covers the container, not just the original shell or worker. m
 
 Windows uses kernel Job Objects through the built-in Windows PowerShell/.NET runtime; policy must permit the local helper's `Add-Type` call. Matrix creates each command or host worker suspended with job membership established by the same native creation call (`PROC_THREAD_ATTRIBUTE_JOB_LIST`), then resumes it. A supervisor crash between creation and resumption therefore cannot leave an unowned suspended process. Descendants remain in that job after their parent exits, including detached children. The session releases directory claims only after the job reports zero active processes. Coordinator disconnection drains the job; closing the owner handle also terminates its members. Startup failures retain their original cause while cleanup still stops the supervisor and attempts every transport release; cleanup failures remain failures. There is no fallback to PID-based cleanup or unowned execution. This process-scoped helper does not install software or change system execution policy.
 
+On Windows, Ctrl+C cancels the CLI without changing how child commands receive console input. If the supervisor exits before Matrix sends a launch request, no job needs draining: successful transport cleanup releases the workspace lock without masking a startup error. After submission, Matrix still requires confirmation of an empty job. A normal Ctrl+C exit releases the lock and returns code 130.
+
 ## Artifact delivery
 
 Delivery is opt-in per target. A target without `artifacts` leaves its output in place and does not perform Matrix's pre-run cleanup. Root `artifacts` only configures destination and retention. Continuous targets do not perform artifact cleanup or delivery.

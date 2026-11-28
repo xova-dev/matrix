@@ -98,8 +98,5 @@ if (failures.length === 1)
   throw failures[0]
 if (failures.length > 1)
   throw new AggregateError(failures, 'Package smoke and cleanup both failed')
-if (shutdownVerified !== null) {
-  console.log(shutdownVerified
-    ? 'Package smoke passed: exports, config isolation, preparation, doctor, and POSIX shutdown.'
-    : 'Package smoke passed: exports, config isolation, preparation, and doctor. POSIX shutdown skipped on Windows.')
-}
+if (shutdownVerified !== null)
+  console.log('Package smoke passed: exports, config isolation, preparation, doctor, and process shutdown.')

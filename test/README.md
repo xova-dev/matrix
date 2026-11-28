@@ -49,8 +49,13 @@ All shared workflow and action calls pin the same full toolkit SHA whose remote 
 Every package profile includes the host-free CLI consumer. Full includes all four electron-vite type-preparation combinations; package
 includes the single Electron combination marked `"package": true`, regardless of its position in the manifest. Neither profile launches Electron.
 The packaged POSIX process-group shutdown fixture runs on Linux and local macOS;
-its Windows skip is unchanged. Windows instead runs real cancellation, process-tree
-teardown, junction/cwd and side-effect regressions in the complete Vitest suite.
+on Windows the packed CLI receives a real Ctrl+C broadcast in a private console,
+during supervisor startup and with two running services. PID markers are scoped
+to each round without changing the workspace or lock identity. Each round must exit
+with code 130 and a cancellation report. In the running rounds, one service
+continues logging on Ctrl+C; its stdout marker must appear before the report
+and never after it. Both service PIDs must disappear and the same workspace
+must start again without manual lock removal.
 The separate Node 24 quality job runs lint, typecheck, build and example checks.
 Compatibility jobs include the lockfile and compatibility manifest in their
 cache keys. Shared setup selects only pnpm from setup.cache and documentation inherits it; cache paths and lock patterns are owned by the shared toolkit. Full host verification runs on Ubuntu / Node 24 for every code change.
@@ -461,6 +466,9 @@ quoted shell commands in Unicode directories, and eight successive running-job
 cancellations with eight callers joining each disposal; process/pipe resource
 counts must return to their initial level after each cycle. Portable
 `execution/windows-job.test.ts` fault injection covers unconnected startup,
+including Ctrl+C exit before or after disposal starts, and separates the
+bootstrap error from any transport cleanup error before a request is submitted.
+It also covers
 transport-cleanup failures, missing or delayed shutdown certification, a failed
 supervisor despite certification, and bounded stop/control-close timeouts.
 Both startup and shutdown also simulate an ineffective OS kill: disposal must

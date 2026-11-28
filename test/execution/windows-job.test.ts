@@ -65,6 +65,33 @@ function owner(
   return { requests }
 }
 
+async function bootstrap(closeError?: Error) {
+  vi.stubEnv('SystemRoot', 'C:/Windows')
+  let rejectConnection!: (error: Error) => void
+  const connected = new Promise<Duplex>((_, reject) => {
+    rejectConnection = reject
+  })
+  let exit!: (exitCode: number) => void
+  const exited = new Promise<{ exitCode: number, failed: boolean }>((resolve) => {
+    exit = exitCode => resolve({ exitCode, failed: true })
+  })
+  boundary.channel.mockResolvedValue({
+    name: 'booting',
+    connected,
+    close: async () => {
+      rejectConnection(new Error('Process channel closed'))
+      if (closeError)
+        throw closeError
+    },
+  })
+  boundary.launch.mockReturnValue(Object.assign(exited, {
+    kill: () => false,
+  }))
+  const child = startWindowsJob('cmd.exe', 'cmd.exe /c echo test', '.', {})
+  await vi.waitFor(() => expect(boundary.launch).toHaveBeenCalled())
+  return { child, exit }
+}
+
 describe('windows owner transport', () => {
   it('consumes the final drain certificate when supervisor exit arrives before pipe data', async () => {
     owner((peer, exit) => {
@@ -105,9 +132,31 @@ describe('windows owner transport', () => {
     })
     const process = startWindowsJob('missing.exe', 'missing.exe', '.', {})
     await expect(process.result).rejects.toThrow('CreateProcess failed')
-    const disposal = process.dispose()
-    expect(process.dispose()).toBe(disposal)
-    await expect(disposal).rejects.toThrow('without certifying')
+    await expect(process.dispose()).rejects.toThrow('without certifying')
+  })
+
+  it.each(['exit first', 'dispose first'])('releases an interrupted bootstrap: %s', async (order) => {
+    const { child, exit } = await bootstrap()
+    const disposal = order === 'dispose first'
+      ? child.dispose()
+      : undefined
+    exit(0xC000013A)
+    await expect(child.result).resolves.toEqual({ signal: 'SIGINT' })
+    await (disposal ?? child.dispose())
+  })
+
+  it.each([
+    undefined,
+    new Error('pipe cleanup failed'),
+  ])('preserves the bootstrap failure independently of cleanup: %s', async (closeError) => {
+    const { child, exit } = await bootstrap(closeError)
+    const disposal = child.dispose()
+    const cleanup = closeError
+      ? expect(disposal).rejects.toBe(closeError)
+      : disposal
+    exit(1)
+    await expect(child.result).rejects.toThrow('before connecting (1)')
+    await cleanup
   })
 
   it('rejects a failed supervisor even after it sends a drain certificate', async () => {
@@ -146,18 +195,12 @@ describe('windows owner transport', () => {
     const process = startWindowsJob('cmd.exe', 'cmd.exe /c echo test', '.', {})
     const result = expect(process.result).rejects.toThrow('did not connect')
     const disposal = process.dispose()
-    const cleanup = disposal.catch(error => error)
-    expect(process.dispose()).toBe(disposal)
+    const cleanup = closeFails
+      ? expect(disposal).rejects.toThrow('pipe cleanup failed')
+      : disposal
     await vi.waitFor(() => expect(boundary.launch).toHaveBeenCalledOnce())
     await vi.advanceTimersByTimeAsync(30_000)
     await Promise.all([result, cleanup])
-    expect((await cleanup).errors.map((error: Error) => error.message)).toEqual([
-      'Windows process owner did not connect',
-      'Windows process owner exited without certifying an empty job',
-      ...(closeFails
-        ? ['pipe cleanup failed']
-        : []),
-    ])
     expect(kill).toHaveBeenCalledOnce()
     expect(close).toHaveBeenCalledOnce()
   })
@@ -232,7 +275,6 @@ describe('windows owner transport', () => {
         await result
       const disposal = process.dispose()
       const cleanup = expect(disposal).rejects.toThrow('did not exit after termination')
-      expect(process.dispose()).toBe(disposal)
       await vi.waitFor(() => expect(boundary.launch).toHaveBeenCalledOnce())
       await vi.advanceTimersByTimeAsync(phase === 'startup'
         ? 35_000

@@ -10,6 +10,16 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 public sealed class MatrixJob : IDisposable {
+  delegate bool ConsoleHandler(uint control);
+  static readonly ConsoleHandler KeepOwner = control => control == 0;
+  [DllImport("kernel32.dll", SetLastError=true)]
+  static extern bool SetConsoleCtrlHandler(ConsoleHandler handler, bool add);
+  public static void ProtectOwner() {
+    if (!SetConsoleCtrlHandler(KeepOwner, true)) {
+      int error = Marshal.GetLastWin32Error();
+      if (error != 6) throw new Win32Exception(error);
+    }
+  }
   [StructLayout(LayoutKind.Sequential)] struct Limits {
     public long ProcessTime, JobTime;
     public uint Flags;
@@ -127,6 +137,7 @@ public sealed class MatrixJob : IDisposable {
   }
 }
 '@
+[MatrixJob]::ProtectOwner()
 $pipe = $null
 $job = $null
 try {
