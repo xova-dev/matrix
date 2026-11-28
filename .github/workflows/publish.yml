@@ -28,7 +28,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - id: ci
-        uses: xova-dev/actions/actions/checked-ci@dc39d052629065714f5fabd978ed16196bdb7a89
+        uses: xova-dev/actions/actions/checked-ci@befd593ec8c5d899b2fbeb7135142a455b8dba97
         with:
           expected-sha: ${{ github.sha }}
   ci-status:
@@ -57,7 +57,7 @@ jobs:
   release:
     needs: [ci, checks]
     if: ${{ !cancelled() && needs.ci.result != 'skipped' && needs.ci.outputs.input-error != 'true' && ((needs.checks.result == 'success' && needs.checks.outputs.source-sha == github.sha) || (needs.ci.result == 'success' && needs.checks.result == 'skipped' && needs.ci.outputs.source-sha == github.sha)) }}
-    uses: xova-dev/actions/.github/workflows/release.yml@dc39d052629065714f5fabd978ed16196bdb7a89
+    uses: xova-dev/actions/.github/workflows/release.yml@befd593ec8c5d899b2fbeb7135142a455b8dba97
     permissions:
       contents: read
       id-token: write
