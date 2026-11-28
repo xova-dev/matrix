@@ -1,4 +1,4 @@
-import type { ExecutionPlan, NormalizedProduct } from '../types.js'
+import type { ExecutionPlan, MatrixConfig, NormalizedProduct } from '../types.js'
 import type { Args } from './args.js'
 import type { SelectionScreen } from './screen.js'
 import process from 'node:process'
@@ -8,7 +8,8 @@ import { createExecutionPlan } from '../execution/plan.js'
 import { CLI_COMMANDS } from './args.js'
 import { createSelectionScreen, isInteractiveTerminal } from './screen.js'
 
-const preferredTargets = ['dev', 'build', 'dist', 'preview', 'test']
+const defaultTargetLabels = { dev: '开发', build: '构建', dist: '打包', preview: '预览', test: '测试' }
+const preferredTargets = Object.keys(defaultTargetLabels)
 const builtinCommands: readonly string[] = Object.values(CLI_COMMANDS)
 type LoadedConfig = Awaited<ReturnType<typeof loadMatrixConfig>>
 
@@ -26,7 +27,7 @@ function supportedVariants(product: NormalizedProduct, target: string): string[]
   return Object.keys(product.variants).filter(name => product.variants[name]!.targets[target])
 }
 
-function targetOptions(product: NormalizedProduct, variants: string[]): Array<{ value: string, label: string, hint: string }> {
+function targetNames(product: NormalizedProduct, variants: string[]): string[] {
   const names = variants.length ? variants : Object.keys(product.variants)
   for (const name of names) {
     if (!product.variants[name])
@@ -35,10 +36,22 @@ function targetOptions(product: NormalizedProduct, variants: string[]): Array<{ 
   const targets = [...new Set(names.flatMap(name => Object.keys(product.variants[name]!.targets)))]
   return targets.filter(target => !variants.length || names.every(name => product.variants[name]!.targets[target]))
     .sort((a, b) => (!preferredTargets.includes(a) ? 99 : preferredTargets.indexOf(a)) - (!preferredTargets.includes(b) ? 99 : preferredTargets.indexOf(b)) || a.localeCompare(b))
-    .map((value) => {
-      const supported = supportedVariants(product, value)
-      return { value, label: value, hint: supported.length === Object.keys(product.variants).length ? 'all variants' : `only ${supported.join(', ')}` }
-    })
+}
+
+function lookupLabel(labels: Record<string, string> | undefined, target: string): string | undefined {
+  return labels && Object.hasOwn(labels, target) ? labels[target] : undefined
+}
+
+function targetOptions(config: MatrixConfig, product: NormalizedProduct, variants: string[]): Array<{ value: string, label: string, hint: string }> {
+  return targetNames(product, variants).map((value) => {
+    const supported = supportedVariants(product, value)
+    const scope = supported.length === Object.keys(product.variants).length ? 'all variants' : `only ${supported.join(', ')}`
+    const fallback = lookupLabel(config.targetLabels, value) ?? lookupLabel(defaultTargetLabels, value)
+    const projectLabels = new Set(supported.map(name => lookupLabel(config.projects[product.variants[name]!.project]!.targetLabels, value) ?? fallback))
+    const [sharedLabel] = projectLabels
+    const label = lookupLabel(product.targetLabels, value) ?? (projectLabels.size === 1 ? sharedLabel : fallback)
+    return { value, label: value, hint: label ? `${label} · ${scope}` : scope }
+  })
 }
 
 function validateSelection(product: NormalizedProduct, target: string, variants: string[]): void {
@@ -48,7 +61,7 @@ function validateSelection(product: NormalizedProduct, target: string, variants:
     if (!product.variants[name]!.targets[target]) {
       const supported = supportedVariants(product, target)
       throw new Error(`Target ${target} is not available for ${product.key}/${name
-      }${supported.length ? `. Select supported variants explicitly: --variant ${supported.join(',')}` : `. Available targets: ${targetOptions(product, []).map(option => option.value).join(', ')}`}`)
+      }${supported.length ? `. Select supported variants explicitly: --variant ${supported.join(',')}` : `. Available targets: ${targetNames(product, []).join(', ')}`}`)
     }
   }
 }
@@ -138,7 +151,7 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
     if (!product)
       throw new Error(`Product ${productKey} is not available in environment ${env}`)
     if (!target) {
-      const options = targetOptions(product, args.variants)
+      const options = targetOptions(loaded.config, product, args.variants)
       if (!options.length)
         throw new Error(`No targets available for product ${productKey}`)
       if (options.length === 1) {

@@ -17,6 +17,12 @@
 | `artifacts.root`           | string；`artifacts`      | 相对于工作区根目录的产物目录，本身不启用产物交付。                                         |
 | `artifacts.retention.keep` | 正整数；`5`              | 每个产品、环境、变体保留的产物集合数量。                                                   |
 
+## 目标标签
+
+根、Project 和 Product 都可以配置 `targetLabels`。键是标准或自定义 target 名，值是非空的显示文本，例如 `targetLabels: { dist: '生成安装包', 'check:types': '检查类型' }`。标签不创建目标，也不改变执行行为。五个默认标签为 `dev` → 开发、`build` → 构建、`dist` → 打包、`preview` → 预览、`test` → 测试。
+
+产品标签优先。未配置时，每个支持该目标的变体从所属项目取标签，项目未配置则使用根标签，再回退到内置标签。如果各端得到的标签一致，菜单就显示它；不一致则使用根标签或内置标签。自定义目标没有可用标签时只显示适用范围。
+
 ## Project
 
 准备流程见[执行说明](../guides/execution.md#项目准备)，支持的配置文件名与类型生成见[构建工具接入](../guides/integrations.md#类型准备)。修改 `configFile` 不会修改 target 命令。

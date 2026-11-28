@@ -92,8 +92,13 @@ export interface TargetDependency {
   condition?: 'completed' | 'ready'
 }
 
+interface TargetLabelConfig {
+  /** Display labels for existing targets in the interactive action menu. */
+  targetLabels?: Record<string, string>
+}
+
 /** A runnable project and the targets it exposes. */
-export interface ProjectConfig {
+export interface ProjectConfig extends TargetLabelConfig {
   /** Project directory, relative to the Matrix configuration directory. Defaults to `.`. */
   root?: string
   /** Host config used by prepare, relative to the project root. Does not change target commands. */
@@ -137,7 +142,7 @@ export interface SuffixConfig {
 }
 
 /** A product groups variants that are selected and executed together. */
-export interface ProductConfig {
+export interface ProductConfig extends TargetLabelConfig {
   /** Stable product identifier. Defaults to the product key. */
   id?: string
   /** Display name. Defaults to the product key. */
@@ -165,7 +170,7 @@ export interface EnvironmentConfig {
 }
 
 /** Root Matrix configuration. */
-export interface MatrixConfig {
+export interface MatrixConfig extends TargetLabelConfig {
   /** Flat environment contracts shared by all products; prefixes still control exposure. */
   envSchema?: EnvSchema
   /** Global environment-specific identity suffixes. */

@@ -17,6 +17,12 @@ Use `matrix.config.ts` in the workspace root, export `defineMatrixConfig({...})`
 | `artifacts.root`           | String; `artifacts`                | Destination relative to the workspace root; does not enable delivery.                                 |
 | `artifacts.retention.keep` | Positive integer; `5`              | Artifact sets retained per product, environment, and variant.                                         |
 
+## Target labels
+
+Set `targetLabels` at the root, on a project, or on a product. Each entry maps a standard or custom target name to a non-empty display string, for example `targetLabels: { dist: 'Package', 'check:types': 'Check types' }`. Labels do not create targets or change execution. The five defaults are `dev` → 开发, `build` → 构建, `dist` → 打包, `preview` → 预览, and `test` → 测试.
+
+A product label wins. Otherwise, each project that supports the target uses its own label, then the root label, then the built-in default. If those labels agree, the menu shows the shared label. If they differ, the menu falls back to the root label or built-in default. A custom target without a resolved label shows only its supported scope.
+
 ## Projects
 
 Preparation behavior is in [execution](../guides/execution.md#project-preparation). Supported host filenames and type generation are in [integration](../guides/integrations.md#type-preparation). Changing `configFile` does not change target commands.

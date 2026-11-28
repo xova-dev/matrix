@@ -132,6 +132,52 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     await expect(resolveSelection({ command: 'credentials', product: 'app', variants: [] })).rejects.toThrow('--variant desktop')
   })
 
+  it('labels the five standard actions without configuration and preserves their command names', async () => {
+    await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
+      projects: { web: { targets: { test: 'test', build: 'build', preview: 'preview', dev: 'dev', dist: 'dist' } } },
+      products: { app: { variants: { web: 'web' } } },
+    }))
+    vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('run')
+    await resolveSelection({ variants: [] })
+    expect(vi.mocked(select).mock.calls[0]![0].options).toEqual([
+      { value: 'dev', label: 'dev', hint: '开发 · all variants' },
+      { value: 'build', label: 'build', hint: '构建 · all variants' },
+      { value: 'dist', label: 'dist', hint: '打包 · all variants' },
+      { value: 'preview', label: 'preview', hint: '预览 · all variants' },
+      { value: 'test', label: 'test', hint: '测试 · all variants' },
+    ])
+  })
+
+  it('resolves product, shared project and fallback labels across the full advertised scope', async () => {
+    const targets = { dev: 'dev', build: 'build', test: 'test', lint: 'lint', check: 'check', upload: 'upload' }
+    await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
+      targetLabels: { build: '编译', lint: '检查代码', upload: '上传', ignored: '不是命令' },
+      projects: {
+        web: { targets, targetLabels: { dev: '本地开发', build: '构建网页', test: '网页测试', check: '网页检查', upload: '上传产物' } },
+        desktop: { targets, targetLabels: { 'dev': '本地开发', 'build': '构建桌面应用', 'upload': '上传产物', 'credentials:youdao': '配置凭证' } },
+      },
+      products: { app: { targetLabels: { dev: '联调' }, variants: {
+        web: 'web',
+        desktop: { project: 'desktop', targets: { 'credentials:youdao': 'credentials' } },
+      } } },
+    }))
+    async function menuHints(variants: string[]): Promise<Map<unknown, string | undefined>> {
+      vi.mocked(select).mockClear().mockResolvedValueOnce('build').mockResolvedValueOnce('run')
+      await resolveSelection({ variants })
+      return new Map(vi.mocked(select).mock.calls[0]![0].options.map(({ value, hint }) => [value, hint]))
+    }
+    const hints = await menuHints([])
+    expect(hints.get('dev')).toBe('联调 · all variants')
+    expect(hints.get('upload')).toBe('上传产物 · all variants')
+    expect(hints.get('build')).toBe('编译 · all variants')
+    expect(hints.get('test')).toBe('测试 · all variants')
+    expect(hints.get('check')).toBe('all variants')
+    expect(hints.get('lint')).toBe('检查代码 · all variants')
+    expect(hints.get('credentials:youdao')).toBe('配置凭证 · only desktop')
+    expect(hints.has('ignored')).toBe(false)
+    expect((await menuHints(['desktop'])).get('build')).toBe('编译 · all variants')
+  })
+
   it('adjusts scope and environment, includes dependencies, and matches the equivalent direct command', async () => {
     vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('variants').mockResolvedValueOnce('env').mockResolvedValueOnce('qa').mockResolvedValueOnce('details').mockResolvedValueOnce('back').mockResolvedValueOnce('run')
     vi.mocked(multiselect).mockResolvedValueOnce(['desktop'])

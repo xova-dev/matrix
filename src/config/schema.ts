@@ -72,6 +72,7 @@ const readyPort = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65_5
 const readyTimeout = v.pipe(v.number(), v.integer(), v.minValue(1))
 const commandString = v.pipe(v.string(), v.check(value => Boolean(value.trim()), 'Commands must be non-empty'))
 const command = v.union([commandString, v.pipe(v.array(commandString), v.minLength(1))])
+const targetLabels = v.optional(v.record(v.string(), v.pipe(v.string(), v.trim(), v.nonEmpty('Target labels must be non-empty'))))
 const artifactConfig = v.object({
   mode: v.optional(v.picklist(['move', 'archive', 'both'])),
   format: v.optional(v.picklist(['zip', 'tar.gz'])),
@@ -98,6 +99,7 @@ const targetOverride = v.union([command, v.object({
   dependsOn: v.optional(v.array(dependency)),
 })])
 const project = v.pipe(v.object({
+  targetLabels,
   root: v.optional(v.string()),
   configFile: v.optional(v.pipe(v.string(), v.check(value => value.trim().length > 0, 'configFile must not be empty'))),
   configHost: v.optional(v.picklist(['vite', 'electron-vite', 'nuxt'])),
@@ -116,6 +118,7 @@ const variant = v.union([v.string(), v.object({
   targets: v.optional(v.record(v.string(), targetOverride)),
 })])
 const product = v.object({
+  targetLabels,
   id: v.optional(v.string()),
   name: v.optional(v.string()),
   slug: v.optional(v.string()),
@@ -128,6 +131,7 @@ const product = v.object({
 })
 /** Runtime schema used to validate a loaded Matrix configuration. */
 export const matrixConfigSchema = v.object({
+  targetLabels,
   envSchema: v.optional(v.pipe(v.unknown(), v.transform(assertEnvSchema))),
   suffixes: v.optional(v.record(v.string(), suffix)),
   env,

@@ -8,6 +8,8 @@ host integration boundaries, and `typegen/` for declaration generation and
 host preparation. Shared build harnesses stay in `helpers/`; executable fixture
 programs stay in `fixtures/`.
 
+CLI selection tests cover default target labels, root/project/product overrides, custom actions, and label conflicts across the advertised scope (including with an explicit variant filter). Labels do not add commands to the menu.
+
 ## Compatibility matrix
 
 Supported host ranges are declared in [package.json](../package.json).

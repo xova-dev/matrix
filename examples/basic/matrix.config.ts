@@ -5,6 +5,7 @@ export default defineMatrixConfig({
     web: {
       root: './apps/web',
       typegen: false,
+      targetLabels: { preview: '预览构建后的网页' },
       targets: {
         dev: { command: 'node dev.mjs', readyWhen: { type: 'port', port: 5310 } },
         build: { command: 'node build.mjs', artifacts: { mode: 'archive' } },

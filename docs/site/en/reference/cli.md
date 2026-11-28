@@ -12,6 +12,8 @@ For CI detection, unset, empty, `false`, and `0` values allow interactive mode w
 
 The action menu includes variant-specific targets and labels their applicable scope. Choosing one displays that scope explicitly in the configuration menu. When `--variant` is provided, actions must support every requested variant. Direct commands never silently drop unsupported variants: use `--variant` to narrow their scope. Variant adjustment requires at least one selection. Returning to actions resets wizard adjustments to the original CLI arguments and the new target's defaults.
 
+Highlighting an action shows its label and supported scope, for example `dev (开发 · all variants)`. Set [`targetLabels`](./configuration.md#target-labels) to customize the text without renaming the command. `--variant` filters the actions offered; it does not narrow the scope advertised by a hint.
+
 ## Commands
 
 The examples use `matrix` as shorthand for the installed CLI. With a local pnpm dependency, run `pnpm exec matrix ...`, or invoke it from a package script.
