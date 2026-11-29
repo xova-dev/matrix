@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/xova-dev/matrix/compare/v0.4.1...v0.5.0) (2026-11-29)
+
+### Features
+
+* **cli:** add configurable target labels to the action menu ([43e8d18](https://github.com/xova-dev/matrix/commit/43e8d18d4818d87d9a82774904a95d18b9bad5c0))
+
+### Bug Fixes
+
+* **build:** preserve LF line endings on Windows checkouts ([b97e0b8](https://github.com/xova-dev/matrix/commit/b97e0b8b9b5249f2f697c8a418cf3a88d8699307))
+* **execution:** drain Windows jobs reliably on Ctrl+C ([5074ebc](https://github.com/xova-dev/matrix/commit/5074ebcb1e255879fe55ae09e2850d628530d3de))
+* **execution:** unify context preparation and resource ownership ([02d89f0](https://github.com/xova-dev/matrix/commit/02d89f015a3761196b812eac56cca2525abd6d24))
+
 ## [0.4.1](https://github.com/xova-dev/matrix/compare/v0.4.0...v0.4.1) (2026-11-03)
 
 ### Highlights and migration notes

@@ -1,7 +1,7 @@
 {
   "name": "@xova/matrix",
   "type": "module",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "packageManager": "pnpm@12.23.0",
   "description": "A configuration-driven multi-app workspace orchestration engine and CLI.",
   "license": "MIT",
