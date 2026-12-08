@@ -1,7 +1,6 @@
 import path from 'node:path'
 import process from 'node:process'
 import { execa } from 'execa'
-import { settleAll } from '../utils/errors.js'
 import { stopProcessGroups } from './process-tree.js'
 import { quoteWindowsArgument, startWindowsJob } from './windows-job.js'
 
@@ -49,9 +48,4 @@ export function startProcess(input: ProcessInput, cwd: string, env: Record<strin
     result: child,
     dispose: () => disposal ??= stopProcessGroups([child]),
   }
-}
-
-/** A failed disposal never permits early release of another in-flight owner. */
-export async function disposeProcesses(children: OwnedProcess<unknown>[]): Promise<void> {
-  await settleAll(children.map(child => () => child.dispose()))
 }

@@ -3,6 +3,7 @@ import type { EnvMap } from '../types.js'
 import type { GenerateMatrixTypesOptions } from './generate.js'
 import { readdir, stat } from 'node:fs/promises'
 import process from 'node:process'
+import consola from 'consola'
 import path from 'pathe'
 import { MATRIX_TYPE_CONTRACT_KEY } from '../config/env-schema.js'
 import { ExecutionSession } from '../execution/session.js'
@@ -38,6 +39,7 @@ export interface TypePreparationRequest {
 }
 
 export type TypePreparationResult = { types: GenerateMatrixTypesOptions[] | null } | { error: string }
+type WorkerReply = TypePreparationResult | 'cancelled' | { closeError: string }
 
 export class TypePreparationCancelled extends Error {}
 
@@ -98,6 +100,7 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
     String(value),
   ]))
   let child: WorkerChannel
+  let requestSent = false
   let result: TypePreparationResult | undefined
   let failure: Error | undefined
   let requestStop!: () => void
@@ -127,8 +130,8 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
     const worker = startWorker(workerUrl, cwd, workerEnv)
     child = worker.messages
     child.on('error', error => finish(error))
-    child.on('message', (message: TypePreparationResult | 'cancelled') => {
-      if (message === 'cancelled')
+    child.on('message', (message: WorkerReply) => {
+      if (message === 'cancelled' || 'closeError' in message)
         return
       result = message
       finish()
@@ -136,19 +139,34 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
     return worker
   }, signal, async () => {
     // Close framework resources before the session terminates the owned container.
-    if (request.host.name !== 'nuxt' || result || !child.connected)
+    if (request.host.name !== 'nuxt' || !requestSent || result || !child.connected)
       return
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       let timeout: ReturnType<typeof setTimeout>
-      const done = (): void => {
+      function done(error?: Error): void {
         clearTimeout(timeout)
-        child.removeListener('message', done)
-        child.removeListener('close', done)
-        resolve()
+        child.removeListener('message', onMessage)
+        child.removeListener('close', onClose)
+        if (error)
+          reject(error)
+        else
+          resolve()
       }
-      timeout = setTimeout(done, 1000)
-      child.once('message', done)
-      child.once('close', done)
+      function onClose(): void {
+        done()
+      }
+      function onMessage(message: WorkerReply): void {
+        if (message !== 'cancelled' && 'closeError' in message)
+          done(new Error(`Nuxt close failed: ${message.closeError}`))
+        else
+          done()
+      }
+      timeout = setTimeout(() => {
+        consola.warn(`Nuxt worker did not acknowledge cancellation within 1s; stopping its process tree: ${request.host.configFile}`)
+        done()
+      }, 1000)
+      child.once('message', onMessage)
+      child.once('close', onClose)
       child.send('cancel', error => error && done())
     })
   })
@@ -162,10 +180,13 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
   const timer = setTimeout(() => finish(new Error(`Host configuration timed out: ${request.host.configFile}`)), 30_000)
   try {
     return await withCleanup(async () => {
-      if (signal?.aborted)
+      if (signal?.aborted) {
         abort()
-      else
+      }
+      else {
+        requestSent = true
         child!.send(request, error => error && finish(error))
+      }
       const completion = await Promise.race([requested, running.completion])
       if (failure)
         throw failure

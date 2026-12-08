@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { disposeProcesses } from '../../src/execution/process.js'
+import { ExecutionSession } from '../../src/execution/session.js'
 
 describe('process ownership', () => {
   it('waits for every owner even when roots exited and another owner failed', async () => {
@@ -19,7 +19,10 @@ describe('process ownership', () => {
       dispose: () => draining,
     }
     let completed = false
-    const outcome = disposeProcesses([first, second]).catch(error => error).finally(() => {
+    const session = new ExecutionSession()
+    await session.start('first', 'command', [], () => first)
+    await session.start('second', 'command', [], () => second)
+    const outcome = session.stop().catch(error => error).finally(() => {
       completed = true
     })
     try {

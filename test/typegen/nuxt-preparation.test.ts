@@ -1,7 +1,11 @@
+import { channel } from 'node:diagnostics_channel'
+import { EventEmitter } from 'node:events'
 import { writeFileSync } from 'node:fs'
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import consola from 'consola'
 import path from 'pathe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveNuxtTypes } from '../../src/typegen/nuxt.js'
 import { resolveHostTypes as collectHostTypes, findTypeHost, TypePreparationCancelled } from '../../src/typegen/prepare.js'
 import { currentProcessEnv } from '../../src/utils/env.js'
 import { processExists } from '../helpers/process-fixture.js'
@@ -146,7 +150,63 @@ describe('nuxt type preparation lifecycle', { timeout: processTestTimeout }, () 
     expect((await readFile(path.join(root, 'lifecycle'), 'utf8')).match(/close;/g)).toHaveLength(1)
   })
 
+  it('closes an instance returned after cancellation during load without starting ready', async () => {
+    const root = await fixture()
+    await writeFile(path.join(root, 'node_modules/nuxt/index.js'), `
+      import { channel } from 'node:diagnostics_channel'
+      export async function loadNuxt({ cwd }) {
+        const lifecycle = channel(cwd)
+        lifecycle.publish('load')
+        return {
+          async ready() { lifecycle.publish('ready') },
+          async close() { lifecycle.publish('close') },
+        }
+      }
+      export function buildNuxt() { throw Error('unexpected build') }
+    `)
+    const controller = new AbortController()
+    const worker = Object.assign(new EventEmitter(), {
+      connected: true,
+      send: vi.fn(),
+    })
+    const lifecycle = channel(root)
+    const calls: unknown[] = []
+    function onLifecycle(event: unknown): void {
+      calls.push(event)
+      if (event === 'load')
+        controller.abort()
+    }
+    lifecycle.subscribe(onLifecycle)
+    try {
+      await resolveNuxtTypes(root, { host: (await findTypeHost(root))!, mode: 'test' }, worker, controller.signal)
+      expect(calls).toEqual(['load', 'close'])
+      expect(worker.send).toHaveBeenCalledExactlyOnceWith('cancelled')
+    }
+    finally {
+      lifecycle.unsubscribe(onLifecycle)
+    }
+  })
+
+  it('reports both cancellation and a rejected Nuxt close hook and drains the worker', async () => {
+    const root = await fixture({ hang: true, closeError: true, noGracefulSignals: true })
+    const controller = new AbortController()
+    const running = resolveHostTypes(root, currentProcessEnv(), { host: (await findTypeHost(root))!, mode: 'test' }, controller.signal)
+    void running.catch(() => undefined)
+    await vi.waitFor(() => access(path.join(root, 'ready.pid')), { timeout: fixtureReadyTimeout })
+    const pid = Number(await readFile(path.join(root, 'ready.pid'), 'utf8'))
+    controller.abort()
+    await expect(running).rejects.toMatchObject({
+      errors: expect.arrayContaining([
+        expect.any(TypePreparationCancelled),
+        expect.objectContaining({ message: 'Nuxt close failed: close original failure' }),
+      ]),
+    })
+    expect(processExists(pid)).toBe(false)
+    expect(await readFile(path.join(root, 'lifecycle'), 'utf8')).toBe('load;ready;close;')
+  })
+
   it.each([false, true])('cancels a pending Nuxt ready with bounded cleanup without OS signal handlers (hang=%s)', async (closeHang) => {
+    using warning = vi.spyOn(consola, 'warn').mockImplementation(() => {})
     const root = await fixture({ hang: true, closeHang, noGracefulSignals: true })
     const controller = new AbortController()
     const running = resolveHostTypes(root, currentProcessEnv(), { host: (await findTypeHost(root))!, mode: 'test' }, controller.signal)
@@ -159,6 +219,7 @@ describe('nuxt type preparation lifecycle', { timeout: processTestTimeout }, () 
     const log = await readFile(path.join(root, 'lifecycle'), 'utf8')
     expect(log).toContain('close;')
     expect(log.includes('closed;')).toBe(!closeHang)
+    expect(warning.mock.calls.some(([message]) => String(message).includes('Nuxt worker did not acknowledge cancellation'))).toBe(closeHang)
   })
 
   it.skipIf(process.platform === 'win32')('retains cancellation arriving after collection while the process container drains', async () => {

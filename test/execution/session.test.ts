@@ -81,6 +81,39 @@ describe('session process ownership', () => {
     await session.stop()
   })
 
+  it('stops an independent command while a host is still closing', async () => {
+    const session = new ExecutionSession()
+    const pending = new Promise<never>(() => {})
+    const events: string[] = []
+    let closeHost!: () => void
+    const hostClosing = new Promise<void>((resolve) => {
+      closeHost = resolve
+    })
+    const host = await session.start('host', 'host', [], () => ({
+      result: pending,
+      dispose: async () => { events.push('host disposed') },
+    }), undefined, () => hostClosing)
+    const command = await session.start('command', 'command', [], () => ({
+      result: pending,
+      dispose: async () => { events.push('command disposed') },
+    }))
+
+    const stopped = session.stop()
+    try {
+      await Promise.race([
+        session.finish(command),
+        new Promise<void>(resolve => setImmediate(resolve)),
+      ])
+      expect([...events]).toEqual(['command disposed'])
+    }
+    finally {
+      closeHost()
+      await stopped
+    }
+    await session.finish(host)
+    expect(events).toEqual(['command disposed', 'host disposed'])
+  })
+
   it('preserves operation, framework and backend failures through final shutdown', async () => {
     const root = await temporaryDirectory('matrix-session-failures-')
     const session = new ExecutionSession()

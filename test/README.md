@@ -245,6 +245,8 @@ The mixed production chain includes the default Nitro Node server: `server/api` 
 
 Nuxt application typecheck retains Nuxt's generated compiler settings; a separate Matrix contract consumer uses `strict: true` and `skipLibCheck: false`, checking optional fields, scalar types, private-field exclusion and immutability. Forcing `skipLibCheck: false` fails on Nuxt 4.0.3's own ambient declarations; this does not relax the separate Matrix contract check. Existing duplicate installation, missing context, runtime-only and unsupported-builder/environment-API boundaries remain covered. `test/typegen/nuxt-preparation.test.ts` exercises complete hook dispatch, single cleanup after readiness/config failure, original-plus-close diagnostics, and bounded IPC cancellation including hung cleanup, without relying on OS signal handlers.
 
+An adapter test cancels synchronously inside `loadNuxt()` and verifies that Matrix closes the returned instance once, skips `ready()` and acknowledges cancellation. Worker tests cancel during `ready()` and cover successful, rejected and timed-out close hooks, including worker termination and the coordinator's diagnostics.
+
 Every Vite pin also runs an isolated native consumer with `project.typegen: false`,
 no Matrix plugin, virtual module, or declarations. It compiles using Vite's
 `vite/client` types, builds two products, executes the emitted modules, and
@@ -432,8 +434,10 @@ that cleanup, and Electron/Web acceptance.
 
 `execution/session.test.ts` checks the platform-neutral ownership contract: root
 exit does not release a directory, concurrent shutdown joins the existing disposal,
-failed disposal retains claims, and cooperative framework cleanup precedes backend
-disposal. `execution/worker-process.test.ts` exercises the same real message channel
+failed disposal retains claims, and each host closes its framework before backend
+disposal. Independent commands drain while a host is still closing. The session
+waits for every cleanup before releasing the workspace lock.
+`execution/worker-process.test.ts` exercises the same real message channel
 on both platforms, request/cancel acknowledgements, startup cancellation before
 user code runs, stdin isolation from the coordinator, disposal of an unconnected
 channel, unanswered requests after worker exit or test cancellation, and a real

@@ -13,12 +13,15 @@ async function main(): Promise<void> {
   const channel = connectWorkerChannel()
   channel.on('error', () => process.exit(1))
   channel.on('close', () => process.exit(1))
+  const controller = new AbortController()
 
   // Keep the IPC channel referenced until the execution owner drains this tree.
   // A pending config Promise (or an unref'ed helper) does not keep Node alive.
   channel.on('message', async (request: TypePreparationRequest | 'cancel') => {
-    if (request === 'cancel')
+    if (request === 'cancel') {
+      controller.abort()
       return
+    }
     let result: TypePreparationResult
     try {
       const { resolveExistingPath } = (import.meta.url.endsWith('.ts')
@@ -41,7 +44,7 @@ async function main(): Promise<void> {
         const { resolveNuxtTypes } = (import.meta.url.endsWith('.ts')
           ? await import(new URL('./nuxt.ts', import.meta.url).href)
           : await import('./nuxt.js')) as typeof import('./nuxt.js')
-        await resolveNuxtTypes(root, request, channel)
+        await resolveNuxtTypes(root, request, channel, controller.signal)
       }
       else {
         const hostEntry = require.resolve(request.host.name)

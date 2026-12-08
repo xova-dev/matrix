@@ -2,7 +2,6 @@ import type { OwnedProcess } from './process.js'
 import { settleAll, withCleanup } from '../utils/errors.js'
 import { containsPath, resolveFuturePath } from '../utils/path.js'
 import { withExecutionLock } from './lock.js'
-import { disposeProcesses } from './process.js'
 
 type Child = OwnedProcess
 
@@ -90,7 +89,7 @@ export class ExecutionSession {
     if (beforeStop)
       command.beforeStop = beforeStop
     // A shell's exit is not proof that its process tree released the inputs.
-    command.completion = withCleanup(() => command.child.result, () => command.cleanup ?? this.drain([command]))
+    command.completion = withCleanup(() => command.child.result, () => this.finish(command))
     void command.completion.catch(() => undefined)
     return command
   }
@@ -114,38 +113,20 @@ export class ExecutionSession {
   }
 
   finish(activity: Activity): Promise<void> {
-    return activity.cleanup ?? this.drain([activity])
+    // Register cleanup before invoking host hooks, which can re-enter stop().
+    return activity.cleanup ??= Promise.resolve().then(async () => {
+      const child = activity.child
+      if (!child)
+        return
+      await withCleanup(() => activity.beforeStop?.(), () => child.dispose())
+      activity.state = 'released'
+    })
   }
 
   stop(): Promise<void> {
-    this.shutdown ??= (async () => {
-      const owned = this.activities.filter(command => command.child && !command.cleanup)
-      if (owned.length)
-        this.drain(owned)
-      // Join any cleanup already started by normal command completion. Never
-      // launch a competing cleanup or release the lock while one is still active.
-      await settleAll([
-        ...new Set(this.activities.map(command => command.cleanup ?? command.completion)),
-      ].map(cleanup => () => cleanup))
-    })()
+    this.shutdown ??= settleAll(this.activities.map(activity => () => this.finish(activity)))
     void this.shutdown.catch(() => undefined)
     return this.shutdown
-  }
-
-  private drain(commands: Activity[]): Promise<void> {
-    const cleanup = (async () => {
-      // Host protocols may need to close their framework before tree termination.
-      await withCleanup(
-        () => settleAll(commands.map(command => () => command.beforeStop?.())),
-        () => disposeProcesses(commands.map(command => command.child!)),
-      )
-      for (const command of commands)
-        command.state = 'released'
-    })()
-    for (const command of commands)
-      command.cleanup = cleanup
-    void cleanup.catch(() => undefined)
-    return cleanup
   }
 
   async within<T>(cwd: string | undefined, action: () => Promise<T>, signal: AbortSignal, onCleanupFailure: (error: unknown) => void): Promise<T> {

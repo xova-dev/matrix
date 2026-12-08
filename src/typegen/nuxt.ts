@@ -9,7 +9,8 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 /** Stop after Nuxt's complete client-config dispatch, before a server/build starts. */
-export async function resolveNuxtTypes(root: string, request: TypePreparationRequest, channel: WorkerChannel): Promise<void> {
+export async function resolveNuxtTypes(root: string, request: TypePreparationRequest, channel: WorkerChannel, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
   const { assertNuxtPipeline, resolveNuxtHost } = (import.meta.url.endsWith('.ts')
     ? await import(new URL('../nuxt/host.ts', import.meta.url).href)
     : await import('../nuxt/host.js')) as typeof import('../nuxt/host.js')
@@ -34,6 +35,7 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
   }
   // configFile applies to every Layer, not just the app. Keep Nuxt's native
   // basename and intercept only the root when an exact file was selected.
+  signal.throwIfAborted()
   const nuxt = await kit.loadNuxt({
     cwd: root,
     dev: request.command !== 'build',
@@ -101,21 +103,33 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
   const terminate = (): void => {
     void close().finally(() => process.exit(143))
   }
-  const cancel = (message: unknown): void => {
-    if (message === 'cancel')
-      void close().then(() => channel.send('cancelled'), () => channel.send('cancelled'))
+  const cancel = (): void => {
+    void close().then(
+      () => channel.send('cancelled'),
+      error => channel.send({
+        closeError: error instanceof Error
+          ? error.message
+          : String(error),
+      }),
+    )
   }
   process.once('SIGTERM', terminate)
-  channel.on('message', cancel)
+  signal.addEventListener('abort', cancel, { once: true })
   let failure: unknown
   try {
+    if (signal.aborted) {
+      cancel()
+      return
+    }
     await nuxt.ready()
+    signal.throwIfAborted()
     assertNuxtPipeline(nuxt)
     // A normal hook cannot stop after hooks registered later or hook interceptors.
     // This isolated worker awaits the original full dispatch and always restores it.
     nuxt.callHook = (async (name: string, ...args: unknown[]) => {
       await (callHook as (...args: unknown[]) => Promise<void>).call(nuxt, name, ...args)
       if (name === 'vite:configResolved' && (args[1] as { isClient?: boolean })?.isClient) {
+        signal.throwIfAborted()
         const config = args[0] as InlineConfig
         await resolveConfig({ ...config, configFile: false }, request.command ?? 'serve', request.nodeEnv, request.nodeEnv)
         collected = true
@@ -147,7 +161,7 @@ export async function resolveNuxtTypes(root: string, request: TypePreparationReq
         : error
     }
     process.removeListener('SIGTERM', terminate)
-    channel.removeListener('message', cancel)
+    signal.removeEventListener('abort', cancel)
   }
   if (failure)
     throw failure

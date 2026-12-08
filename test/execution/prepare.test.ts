@@ -217,8 +217,18 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
       ['shared', 'app:second:test'],
       ['shared', 'other:shared:test'],
     ])
-    await runExecutionPlan(plan)
-    const recorded = await events()
+    // Keep the child's last recorded step when a native shell returns only an exit code.
+    const runAndReadEvents = async () => {
+      try {
+        await runExecutionPlan(plan)
+      }
+      catch (cause) {
+        const steps = await events().then(records => records.map(record => record.event).join(', '), () => 'unavailable')
+        throw new Error(`Recorded fixture steps before plan failure: ${steps}`, { cause })
+      }
+      return events()
+    }
+    const recorded = await runAndReadEvents()
     const expected = [
       'skipped',
       'dependency-prepare',
@@ -245,8 +255,7 @@ describe('project preparation', { timeout: processTestTimeout }, () => {
       dotenv: 'dotenv-value',
     })
     expect(recorded[5]).toMatchObject({ layer: 'product', product: 'app', variant: 'first' })
-    await runExecutionPlan(plan)
-    expect((await events()).map(event => event.event)).toEqual([
+    expect((await runAndReadEvents()).map(event => event.event)).toEqual([
       ...expected,
       ...expected,
     ])
