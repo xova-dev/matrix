@@ -20,7 +20,7 @@ on-demand Electron example retains its own lockfile-pinned dependencies.
 
 ### CI environments
 
-The [CI workflow](../.github/workflows/ci.yml) runs independent code/docs jobs on one source SHA. The docs job always checks/builds a read-only artifact; the code job retains these checks for code changes:
+The [CI workflow](../.github/workflows/ci.yml) calls the shared CI entry. After the selected checks succeed, it builds the documentation Worker for the same SHA. Code changes run the following compatibility checks:
 
 | OS      | Node    | Checks                                                            |
 | ------- | ------- | ----------------------------------------------------------------- |
@@ -32,17 +32,17 @@ Documentation-only changes run lint, product wiring checks and relevant
 site checks. Commit titles never skip CI or documentation builds. Manual CI always
 runs code checks; `full` expands all host pins and Nuxt scenarios on these three managed combinations. It does not add macOS or real Electron app jobs.
 
-CI and Publish share `checks.yml` rather than duplicate product responsibilities. Publish first queries successful complete CI at the exact native SHA, including all three required Linux/Windows compatibility jobs. Without qualifying evidence it runs the complete product workflow before calling shared release orchestration. Missing or documentation-only CI, query failure and timeout require source-check fallback; fatal lookup inputs block publication. Complete fallback must succeed and return the native SHA. Necessary code, release notes and migration files are allowed; no version-only commit or parent-CI exception remains.
+CI and tag verification use `checks.full` and `checks.matrix` from `.github/xova.json`. Publish first queries successful complete CI at the exact native SHA, including all three required Linux/Windows compatibility jobs. Without qualifying evidence it runs the complete product workflow before calling shared release orchestration. Missing or documentation-only CI, query failure and timeout require source-check fallback; fatal lookup inputs block publication. Complete fallback must succeed and return the native SHA. Necessary code, release notes and migration files are allowed; no version-only commit or parent-CI exception remains.
 
 Standard CI and Publish fallback use Ubuntu / Node 24's full profile plus platform smoke on the other two combinations. Both standard and manually expanded successful CI remain eligible for exact-SHA reuse. Linux owns host-version integration; Windows owns platform contracts rather than repeating Nuxt SSR products or Electron packaging. macOS has no default hosted evidence: removing its jobs does not establish platform equivalence or change runtime support. Run checks on macOS when that platform needs acceptance. Real Electron application acceptance is on demand, not a CI/publication prerequisite.
 
-The shared flow checks the native candidate, builds documentation, runs `pnpm build` after complete product checks on that SHA, packs with pnpm lifecycle scripts disabled and tests that same TARBALL using the package profile before publication. It does not repeat lint/types/examples in the publishing job. Publish and docs recovery use the same `.github/xova.json`; Pages checks latest-stable eligibility inside the environment/concurrency gate.
+The shared flow checks the native candidate, builds documentation, runs `pnpm build` after complete product checks on that SHA, packs with pnpm lifecycle scripts disabled and tests that same TARBALL using the package profile before publication. It does not repeat lint/types/examples in the publishing job. The Worker deployment checks latest-stable eligibility inside the environment/concurrency gate.
 
-`docs-recover.yml` is one shared recovery call. Operators confirm the published SHA and select its release tag. Shared source validation runs before rebuilding or waiting for deployment approval. Recovery creates a new artifact and never invokes npm publication.
+If only deployment fails after publication, rerun the failed jobs in the original tag run while its verified Worker artifact is available.
 
-Preview the explicit version with native release-it and `--dry-run`. An authorized run on `main` commits the version and changelog, tags and pushes. Only a `v*` tag push triggers `Publish`: CI publishes npm, announces the matching section of the tagged changelog, then passes the stable docs SHA to a separate Pages job. Only deployment and recovery receive Pages write permission.
+Preview a release with `release-it <version> --ci --dry-run`. An authorized release on `main` pushes the `v*` tag. Publication requires a successful docs build and exact-SHA product checks. Once npm and the GitHub Release succeed, the Cloudflare Worker serves the same checked artifact for the latest stable release.
 
-`test/scripts/release-workflows.test.js` checks only Matrix matrices, CI-reuse/fallback wiring and `.github/xova.json` settings. Explicit local toolkit binding also validates that configuration with the shipped parser for all five tasks and compares Publish to the pinned toolkit example. Shared calls use configuration defaults without command/setup overrides; the separate query job alone adds actions:read and tolerates recoverable failures. Fatal input reporting, complete product checks and publication remain blocking. Check/build grants remain read-only and recovery keeps the Pages permission boundary. Generic runners, fake publishers and upstream fixture tests stay in Xova Actions. Shared quality checks run product wiring tests for both code and documentation-only changes. Code uses `release:check`; the docs-only path runs lint. Quality success gates the product matrices; final publication never uses docs-only optimization.
+`test/scripts/release-workflows.test.js` checks Matrix’s CI and tag triggers, permissions, compatibility profiles and Worker configuration. Optional local toolkit binding validates caller inputs, secrets and the CI/tag plans against the pinned source. The toolkit owns generic workflow behavior. Docus serves the bilingual site and redirects the previous documentation paths.
 
 The release-it preset and all shared workflow/action calls pin the same full toolkit SHA whose remote CI has passed. Normal `mise exec -- pnpm check` needs no local toolkit binding. Optionally use `XOVA_ACTIONS_ROOT=../actions mise exec -- pnpm check` with that revision; binding verification rejects a different HEAD or modified tracked files/index before reading contracts. Local fixtures and toolkit CI do not prove nested required-check names, Matrix-hosted execution, OIDC or deployment acceptance.
 
@@ -60,11 +60,10 @@ The separate Node 24 quality job runs lint, typecheck, build and example checks.
 Compatibility jobs include the lockfile and compatibility manifest in their
 cache keys. Shared setup selects only pnpm from setup.cache and documentation inherits it; cache paths and lock patterns are owned by the shared toolkit. Full host verification runs on Ubuntu / Node 24 for every code change.
 Compatibility jobs also cache npm's download store for the CLI consumer.
-These caches use OS / architecture and dependency-manifest keys, with same-platform
-fallbacks. Installation, checksum validation, builds, and tests still run on cache
+The shared setup keys these caches by OS, architecture and dependency manifests. Installation, checksum validation, builds, and tests still run on cache
 hits. Consumer directories, node_modules, and build outputs are not cached.
 
-Compatibility steps set TMPDIR/TEMP/TMP to runner.temp so Windows temporary consumers stay on the checkout volume and reuse its pnpm store. CLI and Vite consumers use paths containing spaces. Workflow wiring tests execute Node's real temporary-directory selection with conflicting system defaults. Local checks do not establish Windows cache transport or download counts; those require a hosted Windows run. Shared quality checks do not select npm caching because they run pnpm commands; actual npm consumers retain their product-owned download cache.
+Compatibility steps set TMPDIR/TEMP/TMP to runner.temp so Windows temporary consumers stay on the checkout volume and reuse its pnpm store. CLI and Vite consumers use paths containing spaces. The matrix command passes the runner temporary directory to the package check. Local checks do not establish Windows cache transport or download counts; those require a hosted Windows run. Shared quality checks do not select npm caching because they run pnpm commands; the compatibility matrix enables both npm and pnpm download caches.
 
 Quality and compatibility jobs install the workspace, including example type/config checks but not real app startup. The existing on-demand `pnpm test:electron-web` command still packs the current source and installs the example's complete locked dependencies in a separate consumer before preparation, both development runs and all three packaged application runs. No default job or release fallback runs that command.
 
@@ -310,7 +309,7 @@ Change exact test pins and shared settings in
 `scripts/compatibility-matrix.json`. Update `package.json` only when changing
 the supported ranges. Keep this matrix and both integration guides aligned,
 then run `pnpm check` and `pnpm test:pack`. Change OS/Node jobs once in
-`.github/workflows/checks.yml`; CI and Publish both call that product workflow.
+`.github/xova.json` under `checks.matrix.include`.
 
 ## Automatic declaration safeguards
 

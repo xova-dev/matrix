@@ -1,6 +1,6 @@
 # Examples
 
-For concepts and configuration fields, see the [documentation guide](../docs/site/en/index.md) ([简体中文](../docs/site/zh-CN/index.md)). This directory keeps runnable setup and acceptance instructions alongside each example.
+For concepts and configuration fields, see the [documentation guide](../docs/content/en/1.start/1.getting-started.md) ([简体中文](../docs/content/zh-cn/1.start/1.getting-started.md)). This directory keeps runnable setup and acceptance instructions alongside each example.
 
 | Example                                | Purpose                        | Main features                                                                          |
 | -------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------- |

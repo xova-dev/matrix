@@ -1,8 +1,12 @@
 node_modules/
 dist/
 artifacts/
-docs/.vitepress/cache/
-docs/.vitepress/dist/
+.wrangler/
+docs/.nuxt/
+docs/dist
+docs/.output/
+docs/.data/
+docs/content/*/5.project/9.changelog.md
 .env.local
 .env.*.local
 .DS_Store

@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.23.0",
   "description": "A configuration-driven multi-app workspace orchestration engine and CLI.",
   "license": "MIT",
-  "homepage": "https://github.com/xova-dev/matrix#readme",
+  "homepage": "https://matrix.xovajs.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/xova-dev/matrix.git"
@@ -72,6 +72,7 @@
     "build": "tsdown",
     "docs:dev": "pnpm --filter @xova/matrix-docs dev",
     "docs:build": "pnpm --filter @xova/matrix-docs build",
+    "docs:build:worker": "pnpm --filter @xova/matrix-docs build --preset cloudflare-module",
     "docs:preview": "pnpm --filter @xova/matrix-docs preview",
     "docs:typecheck": "pnpm --filter @xova/matrix-docs typecheck",
     "prepack": "pnpm build",

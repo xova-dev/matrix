@@ -1,17 +1,7 @@
-# Documentation workspace
+# Matrix documentation
 
-This private workspace builds the Matrix documentation with VitePress. It is not published to npm.
+Run `pnpm docs:dev` from the workspace root to edit the bilingual Docus site. The [English quick start](content/en/1.start/1.getting-started.md) and [Chinese quick start](content/zh-cn/1.start/1.getting-started.md) introduce the same runnable product. Keep matching routes under `content/en` and `content/zh-cn`. Numbered prefixes order the sidebar and are omitted from URLs.
 
-- [English documentation](site/en/index.md)
-- [简体中文文档](site/zh-CN/index.md)
-- [Site development and deployment](site/en/contributing.md#documentation-site) · [站点开发与部署](site/zh-CN/contributing.md#文档站点)
+Run `pnpm docs:typecheck` and `pnpm docs:build`, then open `/` on the server started by `pnpm docs:preview`. The root opens the Chinese site. Docus generates `/llms.txt` and `/llms-full.txt` from the English guides and exposes both languages as Markdown and through its read-only `/mcp` endpoint. Both changelogs use the root `CHANGELOG.md`. Published consumer guides link to the package version's source. Contributor pages link to `main`.
 
-Keep the site configuration in `.vitepress/config.ts`. Public content lives in `site/en/` and `site/zh-CN/`, with corresponding paths. `en/` routes are rewritten to the site root, so the default home comes from `site/en/index.md`; do not add a third `site/index.md` or a language-selection page. Package metadata and this README stay outside the site source.
-
-Use `concepts.md` for the model, `guides/` for workflows, and `reference/` for fields and contracts. The getting-started pages include named regions from the root READMEs rather than maintaining a second configuration example. Maintain runnable example instructions in their own READMEs, not another copy here. Documentation explains repository behavior; it does not replace consumer, interactive-terminal, or cross-platform acceptance.
-
-Links within site Markdown follow the rewritten routes. In the English tree, relative links between English pages still work because all those pages share the same removed `en/` prefix. Root READMEs and this workspace README link to the actual source files for repository browsing. Do not add per-page language links; the theme handles corresponding locale routes.
-
-The site has one published version, without historical snapshots or a Next site. The default-theme navigation reads the version from the root `package.json`; both changelog pages include the root `CHANGELOG.md`. Pull requests, main pushes and manual CI runs only check and build. Pushing a `v*` tag builds the site before npm publication. After the npm job and GitHub Release announcement succeed, Pages deploys that same run's artifact only for the latest stable Release. Configure the Pages environment to permit `v*` tags, rather than only `main`.
-
-Check and release runs use separate concurrency groups, so manually checking a release tag cannot cancel its deployment. Markdown source links stay readable on GitHub: the build rewrites repository `blob/main/` and `tree/main/` links to the package version tag, except in `contributing.md`, whose contributor links remain on `main`. The Examples navigation always links to the version tag. Preserve this policy when adding pages; no per-release URL edits are needed.
+`pnpm docs:build:worker` builds the Cloudflare bundle under `docs/.output`, including `server/wrangler.json`. The latest stable release deploys that bundle to the `xova-matrix-docs` Worker at `matrix.xovajs.com`. The `DB` binding uses the D1 database `xova-matrix-docs` for content queries. The tag workflow passes `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the deploy job. Grant the token Worker deployment, custom domain and D1 edit permissions so Wrangler can provision the named database. Allow release tags in the `docs-production` GitHub environment. See [release checks](../test/README.md#ci-environments).

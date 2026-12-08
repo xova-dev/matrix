@@ -3,12 +3,18 @@
   "setup": {
     "toolchain": "mise",
     "install-command": "pnpm install --frozen-lockfile",
-    "cache": { "pnpm": "pnpm-lock.yaml" }
+    "cache": {
+      "pnpm": "pnpm-lock.yaml"
+    }
   },
-  "code": {
-    "check-command": "pnpm release:check && pnpm exec vitest run test/scripts/release-workflows.test.js",
-    "docs-only-command": "pnpm lint && pnpm exec vitest run test/scripts/release-workflows.test.js",
-    "docs-only-paths": [
+  "npm": {
+    "package-manager": "pnpm",
+    "verify-command": "pnpm build",
+    "tarball-verify-command": "pnpm test:pack --profile package",
+    "environment": "npm-publish"
+  },
+  "docs": {
+    "paths": [
       "docs/**",
       "README.md",
       "README.zh-CN.md",
@@ -19,19 +25,33 @@
       "examples/**/README.*.md"
     ]
   },
-  "npm": {
-    "package-manager": "pnpm",
-    "verify-command": "pnpm build",
-    "package-verify-command": "pnpm test:pack --profile package",
-    "environment-name": "npm-publish"
+  "checks": {
+    "full": "pnpm release:check && pnpm exec vitest run test/scripts/release-workflows.test.js",
+    "docs": "pnpm lint && pnpm exec vitest run test/scripts/release-workflows.test.js",
+    "matrix": {
+      "command": "pnpm test && TMPDIR=\"$RUNNER_TEMP\" TEMP=\"$RUNNER_TEMP\" TMP=\"$RUNNER_TEMP\" pnpm test:pack --profile \"$XOVA_MATRIX_PROFILE\"",
+      "include": [
+        { "os": "ubuntu-latest", "node-version": "24.x", "profile": "full" },
+        { "os": "ubuntu-latest", "node-version": "22.18.0", "profile": "platform" },
+        { "os": "windows-latest", "node-version": "24.x", "profile": "platform" }
+      ],
+      "cache": {
+        "pnpm": ["pnpm-lock.yaml", "scripts/compatibility-matrix.json"],
+        "npm": ["pnpm-lock.yaml", "package.json"]
+      }
+    }
   },
-  "docs": {
-    "provider": "pages",
+  "artifact": {
+    "component": "docs",
+    "kind": "bundle",
+    "worker-name": "xova-matrix-docs",
+    "provider": "cloudflare-workers",
     "check-command": "pnpm docs:typecheck",
-    "build-command": "pnpm docs:build",
-    "site-directory": "docs/.vitepress/dist",
-    "environment-name": "github-pages",
-    "concurrency-group": "github-pages",
-    "deployment-policy": "latest-stable"
+    "build-command": "pnpm docs:build:worker",
+    "output-directory": "docs/.output",
+    "environment": "docs-production",
+    "concurrency-group": "matrix-docs-production",
+    "deployment-policy": "latest-stable",
+    "wrangler-config": "server/wrangler.json"
   }
 }

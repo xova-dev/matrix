@@ -1,7 +1,7 @@
 # Matrix
 
 Use `mise exec -- pnpm …`. Tool versions: `mise.toml` and `package.json`.
-Details: [tests and profiles](test/README.md), [contributing](docs/site/en/contributing.md).
+Details: [tests and profiles](test/README.md), [contributing](docs/content/en/5.project/8.contributing.md).
 
 ## Change Workflow
 
@@ -31,6 +31,6 @@ Details: [tests and profiles](test/README.md), [contributing](docs/site/en/contr
 - Verify the final tagged candidate, including release notes, migration docs and necessary code. Publish requires the Linux host/runtime-floor and Windows platform checks on that exact SHA through qualified CI or complete fallback, then exact-tarball/package/docs checks; parent CI and commit titles never exempt a candidate. On-demand Electron/macOS acceptance does not replace these gates. See [publish workflow](.github/workflows/publish.yml).
 - Run `pnpm exec release-it <version> --ci --dry-run` to preview. Only with explicit release authorization, omit `--dry-run` on clean, up-to-date tracking `main`: pushing the `v*` tag triggers Publish. No local GitHub API token is required. Never rerun npm publication to repair an announcement or deployment.
 - Package verification consumes `TARBALL` when supplied and otherwise explicitly builds once and packs once with lifecycle scripts disabled for local compatibility tests. Publication explicitly builds first, uses pnpm pack without lifecycle scripts and verifies that same tarball before publishing.
-- Declare commands/setup/docs settings once in `.github/xova.json`. `checks.yml` retains product matrices and calls shared `check.yml` for quality; CI/Publish reuse it. Xova Actions owns generic setup/config/source/recovery behavior. Keep only product wiring tests here.
-- Before delivery, pin all shared workflow calls to one full toolkit SHA with successful remote CI; never point new contracts at an older SHA. Optional `XOVA_ACTIONS_ROOT` verification must use that clean toolkit revision to check local workflow contracts and configuration; reject a different HEAD or tracked/index changes before reading it. Toolkit CI does not prove consumer-hosted execution or nested required-status names. Restore documentation through the thin recovery entry after confirming the published source.
+- Declare commands, setup, the compatibility matrix and documentation deployment in `.github/xova.json`. The local CI and Publish workflows call the standard Xova Actions `ci.yml` and `tag.yml` entries. Keep only product wiring tests here.
+- Before delivery, pin all shared workflow calls to one full toolkit SHA with successful remote CI; never point new contracts at an older SHA. Optional `XOVA_ACTIONS_ROOT` verification must use that clean toolkit revision to check local workflow contracts and configuration; reject a different HEAD or tracked/index changes before reading it. Toolkit CI does not prove consumer-hosted execution or nested required-status names. If only deployment fails after publication, retry the failed job in the original tag run while its verified artifact is available.
 - Keep this file for lasting conventions; maintain version lists, matrix counts, and run results elsewhere.

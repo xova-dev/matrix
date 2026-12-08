@@ -1,0 +1,5 @@
+/* Generated changelog pages lead back to the tracked release notes. */
+a[href*="/edit/"][href$="/9.changelog.md"],
+a[href*="/edit/"][href$="/9.changelog.md"] + span {
+  display: none;
+}

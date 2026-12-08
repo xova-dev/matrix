@@ -1,4 +1,4 @@
 {
-  "extends": ["github:xova-dev/actions/config#f33bc3bf6927b61b4fda55b130a45fce582f0d5b"],
+  "extends": ["github:xova-dev/actions/config#95348af39699ec8e47c64f91b585a71dba80c910"],
   "git": { "requireBranch": "main" }
 }

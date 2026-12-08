@@ -12,18 +12,8 @@ on:
         default: false
 permissions:
   contents: read
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  code:
-    uses: ./.github/workflows/checks.yml
+  ci:
+    uses: xova-dev/actions/.github/workflows/ci.yml@95348af39699ec8e47c64f91b585a71dba80c910
     with:
-      source-sha: ${{ github.sha }}
-      detect-changes: true
       full: ${{ inputs.full || false }}
-  docs:
-    uses: xova-dev/actions/.github/workflows/check.yml@f33bc3bf6927b61b4fda55b130a45fce582f0d5b
-    with:
-      kind: docs
-      source-sha: ${{ github.sha }}

@@ -12,8 +12,10 @@ export default antfu(
       'artifacts/**',
       '.matrix/**',
       'coverage/**',
-      'docs/.vitepress/cache/**',
-      'docs/.vitepress/dist/**',
+      'docs/.nuxt/**',
+      'docs/.output/**',
+      'docs/.data/**',
+      'docs/content/*/5.project/9.changelog.md',
       'examples/**/dist/**',
       'examples/**/release/**',
       'examples/**/artifacts/**',
@@ -26,6 +28,11 @@ export default antfu(
     rules: {
       'no-console': 'off',
     },
+  },
+  {
+    // MDC uses #title, #description and #links as named slots.
+    files: ['docs/content/{en,zh-cn}/index.md'],
+    rules: { 'markdown/no-missing-atx-heading-space': 'off', 'format/prettier': 'off' },
   },
   {
     // Keep framework versions independent from the core integration-test toolchain.

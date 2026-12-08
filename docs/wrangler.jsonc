@@ -1,0 +1,8 @@
+{
+  "name": "xova-matrix-docs",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "matrix.xovajs.com", "custom_domain": true }],
+  "d1_databases": [{ "binding": "DB", "database_name": "xova-matrix-docs" }],
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs"], "fallthrough": true }]
+}

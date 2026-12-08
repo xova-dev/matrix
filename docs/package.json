@@ -3,15 +3,20 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "vitepress dev .",
-    "build": "vitepress build .",
-    "preview": "vitepress preview .",
-    "typecheck": "tsc --noEmit"
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "node .output/server/index.mjs",
+    "typecheck": "nuxt typecheck"
   },
   "devDependencies": {
+    "@nuxt/content": "catalog:",
+    "@nuxtjs/i18n": "catalog:",
     "@types/node": "catalog:",
+    "agents": "catalog:",
+    "docus": "catalog:",
+    "nuxt": "catalog:",
     "typescript": "catalog:",
-    "vitepress": "catalog:",
-    "vue": "catalog:"
+    "vue": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

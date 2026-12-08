@@ -1,41 +1,20 @@
-# @xova/matrix
-
-Configuration-driven CLI for running and packaging multi-app workspaces.
+<h1 align="center">
+  <a href="https://matrix.xovajs.com/en"><img src="docs/public/xova-matrix-wordmark.svg" width="280" alt="Xova Matrix"></a>
+</h1>
 
 English · [简体中文](README.zh-CN.md)
 
-Define projects once, then run development, builds, previews, and custom commands by product and environment.
+`@xova/matrix` runs the same workspace projects as different products. Matrix selects the projects, environment and command order for each run. Your existing tools still serve, build and package the applications.
 
-## Features
+## Run an existing app
 
-- Typed configuration for projects, products, variants, and targets
-- Built-in `dev`, `build`, `dist`, `preview`, and `test` targets
-- Target dependencies with `ready` and `completed` conditions
-- `development`, `staging`, and `production` environments
-- Custom environment names such as `qa` and `uat`
-- Layered environment variables with dotenv and shell overrides
-- Interactive product and environment selection
-- Ordered target commands and configurable artifact materialization under `artifacts`
+This example uses an existing Vite app at `apps/web`. From the workspace root with Node.js 22.18.0 or later, install Matrix as a development dependency.
 
-## Install
-
-<!-- #region installation -->
-
-Requires Node.js `>=22.18.0`.
-
-```bash
-pnpm add -D @xova/matrix
+```sh
+pnpm add -Dw @xova/matrix
 ```
 
-<!-- #endregion installation -->
-
-Minimal Linux images also need the system `ps` command; see [process shutdown](docs/site/en/guides/execution.md#process-shutdown) for platform requirements.
-
-## Quick start
-
-<!-- #region quick-start -->
-
-Create `matrix.config.ts` in the workspace root:
+Create `matrix.config.ts` in the workspace root. The `web` project owns its commands. The `app` product selects it through a variant of the same name.
 
 ```ts
 import { defineMatrixConfig } from '@xova/matrix'
@@ -44,73 +23,31 @@ export default defineMatrixConfig({
   projects: {
     web: {
       root: './apps/web',
-      targets: {
-        dev: 'vite',
-        build: {
-          command: 'vite build',
-          artifacts: { mode: 'archive' }
-        },
-        preview: 'vite preview',
-      },
+      typegen: false,
+      targets: { dev: 'pnpm exec vite', build: 'pnpm exec vite build' },
     },
   },
   products: {
     app: {
-      version: '1.0.0',
-      variants: { web: 'web' },
-    },
+      variants: { web: 'web' }
+    }
   },
 })
 ```
 
-Run it from the directory containing the config file:
-
-```bash
+```sh
+pnpm exec matrix plan app --target dev
 pnpm exec matrix dev app
-pnpm exec matrix build app --env staging
-pnpm exec matrix plan app --target preview --env production
-pnpm exec matrix doctor
 ```
 
-This assumes the Web project already has Vite installed and builds independently. An explicit product version avoids relying on the project's package version for archives; `archive` retains Web output for preview. `dev` is continuous: stop it with `Ctrl+C` before running another command. Run `pnpm exec matrix` for the interactive wizard; complete commands execute directly.
+The first command prints the execution plan. The second starts Vite in `apps/web`. Stop the server with `Ctrl+C`.
 
-<!-- #endregion quick-start -->
+## Build a second product
 
-## Integration paths
+[Build two products from one project](https://matrix.xovajs.com/en/start/two-products) shows how to give each product a staging backend and a versioned archive while sharing the Vite build command.
 
-- **Native:** Matrix runs the host's commands and supplies environment variables; application code uses native APIs such as Vite's `import.meta.env` or Nuxt's `useRuntimeConfig()`, with `project.typegen: false`.
-- **Mixed:** explicitly install a Matrix adapter to use the immutable `virtual:matrix/runtime` build snapshot and shared-product types alongside the host's APIs.
+Use the native host API when your app already reads environment variables. Add a Matrix adapter when application code needs a typed build-time snapshot such as `virtual:matrix/runtime`. [Integration guide](https://matrix.xovajs.com/en/guides/integrations)
 
-See [build tool integration](docs/site/en/guides/integrations.md) for both paths, including [native Nuxt](docs/site/en/guides/integrations.md#native-nuxt-integration) and the optional [Nuxt SSR/SPA Module](docs/site/en/guides/integrations.md#mixed-nuxt-ssr-and-spa-integration).
+Try the [framework-free example](examples/basic/README.md) for readiness and output archives, or the [Electron + Web example](examples/electron-web/README.md) for two products sharing a desktop project.
 
-## Documentation
-
-The [documentation guide](docs/site/en/index.md) provides topic-based reading paths and a complete reference:
-
-- [Core concepts](docs/site/en/concepts.md): projects, products, variants, and targets.
-- [Configuration reference](docs/site/en/reference/configuration.md): fields, defaults, overrides, readiness, dependencies, identity, and versions.
-- [Environments and schemas](docs/site/en/guides/environments.md): precedence, dotenv, and typed public values.
-- [Build tool integration](docs/site/en/guides/integrations.md): Vite/Nuxt/Rollup/Webpack/esbuild, runtime snapshots, Electron scopes, and types.
-- [Plugin and runtime reference](docs/site/en/reference/plugins.md): adapter options and public runtime fields.
-- [Execution and artifacts](docs/site/en/guides/execution.md): target defaults, preparation, shutdown, and delivery.
-- [CLI reference](docs/site/en/reference/cli.md) and [troubleshooting](docs/site/en/guides/troubleshooting.md).
-
-## Examples
-
-- [basic](examples/basic/README.md): framework-free introduction to two-project development and builds.
-- [electron-web](examples/electron-web/README.md): two Web products sharing a real Electron project.
-- [Example setup and verification boundaries](examples/README.md).
-
-## Boundaries
-
-- Matrix orchestrates your project commands; it does not install application frameworks or supply missing targets.
-- The virtual runtime is an immutable build-time snapshot, not deployment-time configuration.
-- `matrix plan` may contain sensitive values; review output before sharing it publicly.
-
-## Development
-
-See [development and verification](docs/site/en/contributing.md) for repository setup, checks, CI, and acceptance boundaries.
-
-## License
-
-[MIT](LICENSE)
+[Documentation](https://matrix.xovajs.com/en/) · [CLI reference](https://matrix.xovajs.com/en/reference/cli) · [MIT](LICENSE)
