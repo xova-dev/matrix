@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
 import { access, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -16,6 +16,7 @@ import { temporaryDirectory } from '../helpers/temporary-directory.js'
 import { createTestExecution } from '../helpers/test-execution.js'
 import { releaseResources, testResources } from '../helpers/test-resources.js'
 import { cleanupTimeout, fixtureReadyTimeout, workflowTestTimeout } from '../helpers/timeouts.js'
+import { assertWatcherPipeReleased } from '../helpers/watcher-pipe.js'
 
 const originalCwd = process.cwd()
 const execute = promisify(execFile)
@@ -643,16 +644,21 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
 
   it.each(['success', 'failure', 'cancel'] as const)('drains host descendants before releasing context ownership (%s)', async (outcome) => {
     const cwd = await workspace()
+    const watcherPipe = `\\\\.\\pipe\\matrix-watcher-${randomUUID()}`
     await writeFile(path.join(cwd, 'watcher.mjs'), `
       import { readFileSync, writeFileSync } from 'node:fs';
+      import { createServer } from 'node:net';
       const original = readFileSync('generated.json', 'utf8');
       process.once('SIGTERM', () => {
         writeFileSync('watcher-stopped', JSON.stringify({ original, actual: readFileSync('generated.json', 'utf8') }));
         process.exit(0);
       });
-      writeFileSync('watcher.pid', String(process.pid));
-      writeFileSync('watcher-ready', '');
-      setInterval(() => {}, 1000);
+      if (process.platform === 'win32') {
+        createServer(socket => socket.destroy()).listen(${JSON.stringify(watcherPipe)}, () => writeFileSync('watcher-ready', ''));
+      } else {
+        writeFileSync('watcher-ready', '');
+        setInterval(() => {}, 1000);
+      }
     `)
     await writeFile(path.join(cwd, 'host-template.mjs'), `
       import { spawn } from 'node:child_process';
@@ -673,11 +679,12 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     // A next-context write must see proof that the previous consumer released it.
     await writeFile(path.join(cwd, 'prepare.mjs'), `
       import assert from 'node:assert/strict';
-      import { existsSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+      import { existsSync, copyFileSync, writeFileSync } from 'node:fs';
+      import { assertWatcherPipeReleased } from ${JSON.stringify(new URL('../helpers/watcher-pipe.ts', import.meta.url).href)};
       import { context } from './context.mjs';
       if (existsSync('watcher-ready')) {
         if (process.platform === 'win32')
-          assert.throws(() => process.kill(Number(readFileSync('watcher.pid', 'utf8')), 0), { code: 'ESRCH' });
+          await assertWatcherPipeReleased(${JSON.stringify(watcherPipe)});
         else
           assert.ok(existsSync('watcher-stopped'));
       }
@@ -695,8 +702,7 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     else
       await execution
     if (process.platform === 'win32') {
-      const pid = Number(await readFile(path.join(cwd, 'watcher.pid'), 'utf8'))
-      expect(processExists(pid)).toBe(false)
+      await assertWatcherPipeReleased(watcherPipe)
     }
     else {
       const observed = JSON.parse(await readFile(path.join(cwd, 'watcher-stopped'), 'utf8'))

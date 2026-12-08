@@ -445,8 +445,10 @@ exit, then A → B → A preparation must observe the previous descendant alread
 gone. A non-detached child may also be terminated by its Node parent; the detached
 case exercises descendants surviving that parent. Another test kills the CLI and
 checks that control-channel disconnection drains its job. Host-worker success,
-failure and cancellation tests also exercise the same Windows owner. Portable
-OS-boundary tests require every job's drain acknowledgement even after root exit
+failure and cancellation tests also exercise the same Windows owner. The watcher
+listens on a unique named pipe before signalling readiness. Subsequent context
+preparation and the final assertion both check that this pipe has disappeared.
+Portable OS-boundary tests require every job's drain acknowledgement even after root exit
 and preserve a cleanup failure while waiting for other jobs. These tests do not
 replace execution on a real Windows runner.
 
