@@ -30,6 +30,9 @@ export default defineNuxtConfig({
   routeRules: {
     ...redirects,
     '/': { prerender: false, redirect: '/zh-cn' },
+    '/raw/**': {
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    },
     // The Worker selects HTML or Markdown from Accept on the same page URL.
     '/en': { prerender: false },
     '/en/**': { prerender: false },
