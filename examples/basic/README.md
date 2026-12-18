@@ -9,6 +9,8 @@ do not need Matrix runtime modules or declarations. `matrix prepare` therefore
 does not discover a host or generate generic types. Existing mixed consumers
 can omit this option to retain their current preparation behavior.
 
+`shared.ts` exports the projects and a `ProductConfig<typeof projects>` alias. In `app.ts`, `satisfies Product` checks both the short `web` reference and `desktop.project` before `matrix.config.ts` assembles them. Project completion does not require `matrix prepare`.
+
 It demonstrates:
 
 - a Web project and a simulated Desktop project (no Electron)

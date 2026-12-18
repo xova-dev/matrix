@@ -114,9 +114,9 @@ export interface ProjectConfig extends TargetLabelConfig {
 }
 
 /** Configuration for a product variant, or a project name in short form. */
-export type VariantConfig = string | {
+export type VariantConfig<ProjectKey extends string = string> = ProjectKey | {
   /** Project used to implement this variant. */
-  project: string
+  project: ProjectKey
   /** Display name used in generated task metadata. */
   name?: string
   /** Slug used in generated task metadata. */
@@ -141,8 +141,14 @@ export interface SuffixConfig {
   appId?: string
 }
 
-/** A product groups variants that are selected and executed together. */
-export interface ProductConfig extends TargetLabelConfig {
+type ProjectKeys<Projects> = `${keyof Projects & (string | number)}`
+
+/** A product groups variants. Use `satisfies ProductConfig<typeof projects>` to check project references across files. */
+export interface ProductConfig<
+  Projects extends MatrixConfig['projects'] = MatrixConfig['projects'],
+  // Compare products by their allowed keys, not by the assignability of the project maps.
+  Key extends ProjectKeys<Projects> = ProjectKeys<Projects>,
+> extends TargetLabelConfig {
   /** Stable product identifier. Defaults to the product key. */
   id?: string
   /** Display name. Defaults to the product key. */
@@ -159,8 +165,8 @@ export interface ProductConfig extends TargetLabelConfig {
   $env?: Record<string, EnvironmentConfig>
   /** Environment-specific identity suffixes. */
   suffixes?: Record<string, SuffixConfig>
-  /** Product variants. */
-  variants: Record<string, VariantConfig>
+  /** Project references use string keys, including numeric keys such as `42` referenced as `'42'`. */
+  variants: Record<string, VariantConfig<Key>>
 }
 
 /** Configuration for one named environment. */
