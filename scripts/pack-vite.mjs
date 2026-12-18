@@ -58,6 +58,93 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
     compilerOptions: compatibility.typecheck.compilerOptions,
     include: ['*.ts', '.matrix/types/**/*.d.ts'],
   })
+  write(root, 'shared.ts', `
+    import type { MatrixConfig, ProductConfig } from '@xova/matrix'
+    export const projects = {
+      'web-alpha': { targets: { build: 'pnpm build:web' } },
+      desktop: { targets: { build: 'pnpm build:desktop' } },
+      42: { targets: { build: 'pnpm build:42' } },
+    } satisfies MatrixConfig['projects']
+    export type Product = ProductConfig<typeof projects>
+  `)
+  write(root, 'alpha.ts', `
+    import type { Product } from './shared.js'
+    export const alpha = {
+      variants: {
+        web: 'web-alpha',
+        shell: { project: 'desktop' },
+        short: '42',
+        long: { project: '42' },
+      },
+    } satisfies Product
+    const badShort = {
+      variants: {
+        // @ts-expect-error Short references must name a shared project.
+        web: 'web-alhpa',
+      },
+    } satisfies Product
+    const badLong = {
+      variants: {
+        shell: {
+          // @ts-expect-error Object references use the same project keys.
+          project: 'deskotp',
+        },
+      },
+    } satisfies Product
+    const badNumeric = {
+      variants: {
+        // @ts-expect-error Only the declared numeric key is available.
+        short: '43',
+        long: {
+          // @ts-expect-error Project references must be strings.
+          project: 42,
+        },
+      },
+    } satisfies Product
+    const badProduct = {
+      variants: alpha.variants,
+      // @ts-expect-error Unknown product field.
+      versoin: '1.0.0',
+    } satisfies Product
+    const badVariant = {
+      variants: {
+        shell: {
+          project: 'desktop',
+          // @ts-expect-error Unknown variant field.
+          targtes: {},
+        },
+      },
+    } satisfies Product
+  `)
+  write(root, 'check-products.ts', `
+    import { defineMatrixConfig, type ProductConfig, type VariantConfig } from '@xova/matrix'
+    import { projects, type Product } from './shared.js'
+    import { alpha } from './alpha.js'
+    declare module '@xova/matrix' {
+      interface ProductConfig { channel?: 'stable' | 'preview' }
+    }
+    const explicit: Product = { ...alpha, channel: 'stable' }
+    const wide: ProductConfig = explicit
+    const literal: ProductConfig = alpha
+    const legacy: ProductConfig = { variants: { web: 'web-alhpa' } }
+    declare function accept(product: Product): void
+    // @ts-expect-error A dynamic product does not guarantee the selected project keys.
+    const narrowed: Product = legacy
+    // @ts-expect-error A later check cannot recover the literal references.
+    legacy satisfies Product
+    // @ts-expect-error Parameters must enforce the same project keys.
+    accept(legacy)
+    const config = defineMatrixConfig({ projects, products: { alpha, explicit } })
+    const web: 'web-alpha' = config.products.alpha.variants.web
+    const desktop: 'desktop' = config.products.alpha.variants.shell.project
+    const short: '42' = config.products.alpha.variants.short
+    const long: '42' = config.products.alpha.variants.long.project
+    interface Custom extends ProductConfig { region: string }
+    declare const dynamic: string
+    const variant: VariantConfig = { project: dynamic }
+    const custom: Custom = { region: 'test', channel: 'preview', variants: { web: dynamic, shell: variant } }
+    defineMatrixConfig({ projects, products: { custom, inline: { variants: { web: dynamic } } } })
+  `)
   write(root, 'check.ts', [
     'import { matrix } from \'virtual:matrix/runtime\'',
     'const enabled: boolean = matrix.config.enabled',

@@ -382,6 +382,36 @@ describe('matrix config', () => {
     })).toThrow()
   })
 
+  it.each([
+    {
+      variants: { web: 'web-alhpa' },
+      field: 'web',
+      missing: 'web-alhpa',
+    },
+    {
+      variants: {
+        shell: { project: 'deskotp' },
+      },
+      field: 'shell.project',
+      missing: 'deskotp',
+    },
+    {
+      variants: { web: 'toString' },
+      field: 'web',
+      missing: 'toString',
+    },
+  ])('identifies the original field for an unknown project at $field: $missing', ({ variants, field, missing }) => {
+    expect(() => normalizeMatrixConfig({
+      projects: {
+        'web-alpha': { targets: {} },
+        'desktop': { targets: {} },
+      },
+      products: {
+        alpha: { variants },
+      },
+    })).toThrow(`products.alpha.variants.${field} references unknown project ${missing}`)
+  })
+
   it('revalidates variant target overrides after merging defaults', () => {
     expect(() => normalizeMatrixConfig({
       projects: {

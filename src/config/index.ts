@@ -168,9 +168,13 @@ export function normalizeMatrixConfig(raw: MatrixConfig): { config: MatrixConfig
       const variant = typeof value === 'string'
         ? { project: value }
         : value
-      const project = projects[variant.project]
-      if (!project)
-        throw new Error(`Product ${key} variant ${id} references unknown project ${variant.project}`)
+      if (!Object.hasOwn(projects, variant.project)) {
+        const field = typeof value === 'string'
+          ? ''
+          : '.project'
+        throw new Error(`products.${key}.variants.${id}${field} references unknown project ${variant.project}`)
+      }
+      const project = projects[variant.project]!
       const targets = Object.fromEntries(Object.entries(project.targets).map(([name, target]) => {
         const override = variant.targets?.[name]
         return [
