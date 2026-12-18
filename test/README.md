@@ -10,7 +10,7 @@ programs stay in `fixtures/`.
 
 CLI selection tests cover default target labels, root/project/product overrides, custom actions, and label conflicts across the advertised scope (including with an explicit variant filter). Labels do not add commands to the menu.
 
-`config/config.test.ts` checks that unknown projects identify the original short or object reference in the product. The packed Vite consumers typecheck split products against the installed declarations, including literal types after assembly, string references to numeric keys, module augmentation and existing dynamic configurations. A product with checked keys can be used as a plain `ProductConfig`, but not vice versa. Each misspelled reference or excess field must fail on its own property line.
+`config/config.test.ts` checks that `matrix.config/index.ts` preserves workspace-relative project paths and that editing one product module leaves the other product's task unchanged. Unknown projects identify the original short or object reference in the product. The packed Vite consumers typecheck split products against the installed declarations, including literal types after assembly, string references to numeric keys, module augmentation and existing dynamic configurations. A product with checked keys can be used as a plain `ProductConfig`, but not vice versa. Each misspelled reference or excess field must fail on its own property line.
 
 ## Compatibility matrix
 
