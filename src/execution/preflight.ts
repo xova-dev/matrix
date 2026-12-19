@@ -1,9 +1,9 @@
 import type { ExecutionPlan, ExecutionTask } from '../types.js'
-import { lstat, readlink } from 'node:fs/promises'
+import { lstat, readlink, stat } from 'node:fs/promises'
 import nativePath from 'node:path'
 import path from 'pathe'
 import { assertSafeOutputDirectory } from '../utils/output.js'
-import { containsPath, resolveFuturePath } from '../utils/path.js'
+import { containsPath, resolveExistingPath, resolveFuturePath } from '../utils/path.js'
 
 function overlaps(left: string, right: string): boolean {
   return containsPath(left, right) || containsPath(right, left)
@@ -73,15 +73,26 @@ export async function validateBatchExecution(plan: ExecutionPlan): Promise<void>
   const continuous = plan.tasks.find(task => task.continuous)
   if (continuous)
     throw new Error(`Multi-product dist cannot run continuous task ${continuous.id}`)
-  if (!plan.tasks.some(task => task.artifacts))
+  const projects = new Map<string, string>()
+  const delivering = plan.tasks.some(task => task.artifacts)
+  for (const task of plan.tasks) {
+    if (projects.has(task.cwd))
+      continue
+    const info = await stat(task.cwd).catch((cause: unknown) => {
+      throw new Error(`${task.id}: project directory is missing or inaccessible: ${task.cwd}`, { cause })
+    })
+    if (!info.isDirectory())
+      throw new Error(`${task.id}: project root is not a directory: ${task.cwd}`)
+    projects.set(task.cwd, delivering
+      ? await resolveExistingPath(task.cwd)
+      : task.cwd)
+  }
+  if (!delivering)
     return
 
   const root = await resolveFuturePath(plan.artifactsRoot)
-  const projects = new Map<string, string>()
   const deliveries = new Map<string, { directory: string, physical: string }>()
   for (const task of plan.tasks) {
-    if (!projects.has(task.projectRoot))
-      projects.set(task.projectRoot, await resolveFuturePath(task.projectRoot))
     if (!task.artifacts)
       continue
     for (const key of [task.product, plan.envName, task.variant]) {

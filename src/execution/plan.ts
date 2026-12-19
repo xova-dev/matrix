@@ -49,9 +49,15 @@ export function projectPreparation(input: PreparationPlanInput, projectName: str
 function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], preparations: ProjectPreparation[]): ExecutionPlan {
   const contexts: Record<string, NonNullable<ExecutionPlan['contexts']>[string]> = {}
   for (const task of tasks) {
-    contexts[executionContextKey(task.product, task.variant, task.target)] = Object.freeze({
+    const snapshot = Object.freeze({
       env: Object.freeze({ ...task.env }),
     })
+    contexts[task.id] = snapshot
+    if (task.target === 'dev' || task.target === 'build') {
+      const key = executionContextKey(task.product, task.variant, task.target)
+      if (key !== task.id)
+        contexts[key] = snapshot
+    }
   }
   // Host collection can visit products that were not selected as tasks. Capture
   // their inputs now too, without discovering hosts or resolving physical roots.

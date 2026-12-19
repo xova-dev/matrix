@@ -238,7 +238,7 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
   let loaded: LoadedConfig = await loadMatrixConfig({ envName: env, signal: screen.signal })
   const preview = args.command === CLI_COMMANDS.plan
   let keys = args.products
-  let prompted = false
+  let showConfiguration = interactive && !args.command && !args.target
 
   if (!keys) {
     const available = Object.values(loaded.products)
@@ -266,7 +266,7 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
       keys = Array.isArray(selected)
         ? selected
         : [selected]
-      prompted = true
+      showConfiguration = true
     }
   }
   const batch = keys.length > 1
@@ -304,11 +304,11 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
         if (isCancel(selected))
           return null
         target = selected
-        prompted = true
+        showConfiguration = true
       }
-      // Only a discovered action may select a narrower scope; direct commands never drop variants.
+      // An inferred target must keep the requested scope unless the wizard will confirm it.
       const action = target
-      if (!args.variants.length && products.some(product => Object.values(product.variants).some(variant => !variant.targets[action])))
+      if (showConfiguration && !args.variants.length && products.some(product => Object.values(product.variants).some(variant => !variant.targets[action])))
         variants = commonVariants(products, action)
       env = args.env ?? defaultEnvironmentForTarget(target)
     }
@@ -333,11 +333,13 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
       env,
       plan,
     }
-    if (!interactive || (!prompted && (args.command || args.target)))
+    if (!showConfiguration)
       return selection
 
     screen.page()
     const applicable = commonVariants(products, target)
+    const canEditVariants = applicable.length > 1
+      || (applicable.length === 1 && !variants.length && products.some(item => Object.keys(item.variants).length > 1))
     const product = products[0]!
     const scope = variants.length
       ? variants.join(', ')
@@ -358,7 +360,7 @@ async function completeSelection(args: Args, screen: SelectionScreen): Promise<S
             ? 'Print plan'
             : 'Run',
         },
-        { value: 'variants', label: `Variants: ${scope}`, disabled: applicable.length <= 1 },
+        { value: 'variants', label: `Variants: ${scope}`, disabled: !canEditVariants },
         { value: 'env', label: `Environment: ${env}` },
         { value: 'details', label: 'Execution details' },
         { value: 'back', label: 'Back to actions' },

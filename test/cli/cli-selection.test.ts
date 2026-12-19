@@ -665,6 +665,104 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     expect(vi.mocked(note).mock.calls[0]![0]).toContain('matrix plan -p beta -p alpha -t dev -e development')
   })
 
+  async function variantWorkspace(webTarget: 'build' | 'dist'): Promise<void> {
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        shared: {
+          targets: { dist: 'package' },
+        },
+        web: {
+          targets: { [webTarget]: 'web' },
+        },
+      },
+      products: {
+        alpha: {
+          variants: { desktop: 'shared', web: 'web' },
+        },
+        beta: {
+          variants: { desktop: 'shared', addon: 'shared' },
+        },
+      },
+    }))
+  }
+
+  it('keeps all variants when a direct plan infers the only common target', async () => {
+    await variantWorkspace('build')
+    const args = ['plan', '-p', 'alpha', '-p', 'beta']
+    for (const tty of [false, true]) {
+      terminal(tty)
+      await expect(runCli(args)).rejects.toThrow('Target dist is not available for alpha/web')
+      await expect(runCli([...args, '-t', 'dist'])).rejects.toThrow('Target dist is not available for alpha/web')
+    }
+    expect(select).not.toHaveBeenCalled()
+    const explicit = await resolveSelection(parseArgs([...args, '-v', 'desktop']))
+    expect(explicit!.plan.tasks.map(task => task.id)).toEqual(['alpha:desktop:dist', 'beta:desktop:dist'])
+    vi.mocked(multiselect).mockResolvedValueOnce(['alpha', 'beta'])
+    vi.mocked(select).mockResolvedValueOnce('run')
+    expect(await resolveSelection(parseArgs(['plan']))).toEqual(explicit)
+    expect(vi.mocked(note).mock.calls[0]![0]).toContain('matrix plan -p alpha -p beta -t dist -v desktop')
+  })
+
+  it('lets the wizard narrow all variants to the only shared variant and replay it', async () => {
+    await variantWorkspace('dist')
+    vi.mocked(multiselect).mockResolvedValueOnce(['alpha', 'beta']).mockResolvedValueOnce(['desktop'])
+    vi.mocked(select).mockResolvedValueOnce('variants').mockResolvedValueOnce('run')
+    const selection = await resolveSelection(parseArgs(['dist']))
+    expect(vi.mocked(note).mock.calls[0]![0]).toMatch(/alpha · dist · desktop, web.*beta · dist · desktop, addon/s)
+    expect(vi.mocked(select).mock.calls[0]![0].options).toContainEqual(expect.objectContaining({ value: 'variants', disabled: false }))
+    expect(selection!.plan.tasks.map(task => task.id)).toEqual(['alpha:desktop:dist', 'beta:desktop:dist'])
+    const command = selectionCommand(selection!)
+    expect(command).toBe('matrix dist -p alpha -p beta -v desktop -e production')
+    terminal(false)
+    expect(await resolveSelection(parseArgs(command.split(' ').slice(1)))).toEqual(selection)
+  })
+
+  it.each([true, false])('rejects invalid working directories before the first effect (artifacts: %s)', async (artifacts) => {
+    terminal(false)
+    const marker = await executableTargets(['dist'])
+    const command = 'node record.mjs'
+    const dist = artifacts
+      ? {
+          command,
+          outputDir: 'release',
+          artifacts: { mode: 'move' },
+        }
+      : command
+    await writeFile('release', 'untouched')
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        first: {
+          prepare: command,
+          targets: { dist },
+        },
+        second: {
+          root: 'second',
+          targets: { dist },
+        },
+      },
+      products: {
+        alpha: {
+          version: '1.0.0',
+          variants: { desktop: 'first' },
+        },
+        beta: {
+          version: '1.0.0',
+          variants: { desktop: 'second' },
+        },
+      },
+    }))
+    const products = ['-p', 'alpha', '-p', 'beta']
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await runCli(['plan', ...products, '-t', 'dist'])
+    expect(JSON.parse(String(log.mock.calls[0]![0])).tasks.map((task: { id: string }) => task.id)).toEqual(['alpha:desktop:dist', 'beta:desktop:dist'])
+    await expect(runCli(['dist', ...products])).rejects.toThrow(/beta:desktop:dist.*missing.*second/)
+    await writeFile('second', 'not a directory')
+    await expect(runCli(['dist', ...products])).rejects.toThrow(/beta:desktop:dist.*not a directory.*second/)
+    expect(await readFile('release', 'utf8')).toBe('untouched')
+    await expect(lstat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat('artifacts')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('rejects an invalid batch before any preparation, cleanup or command', async () => {
     terminal(false)
     const marker = await executableTargets(['dist'])

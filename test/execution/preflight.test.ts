@@ -1,5 +1,5 @@
 import type { CommandTarget, ExecutionPlan } from '../../src/types.js'
-import { mkdir, readdir, symlink } from 'node:fs/promises'
+import { mkdir, readdir, rmdir, symlink } from 'node:fs/promises'
 import process from 'node:process'
 import path from 'pathe'
 import { describe, expect, it } from 'vitest'
@@ -8,15 +8,18 @@ import { createExecutionPlan } from '../../src/execution/plan.js'
 import { validateBatchExecution } from '../../src/execution/preflight.js'
 import { temporaryDirectory } from '../helpers/temporary-directory.js'
 
-function batch(cwd: string, targets: Record<string, Partial<CommandTarget>>): ExecutionPlan {
+async function batch(cwd: string, targets: Record<string, Partial<CommandTarget>>): Promise<ExecutionPlan> {
   const productNames = Object.keys(targets)
+  for (const product of productNames)
+    await mkdir(path.join(cwd, path.basename(product)), { recursive: true })
   const normalized = normalizeMatrixConfig({
     projects: Object.fromEntries(productNames.map(product => [
       product,
       {
-        root: product,
+        root: path.basename(product),
         targets: {
           dev: 'serve',
+          build: 'build',
           dist: { command: 'package', outputDir: '../release', ...targets[product] },
         },
       },
@@ -40,9 +43,23 @@ function batch(cwd: string, targets: Record<string, Partial<CommandTarget>>): Ex
 }
 
 describe('multi-product dist preflight', () => {
+  it('checks dependency directories even without artifact delivery', async () => {
+    const cwd = await temporaryDirectory('matrix-batch-')
+    const plan = await batch(cwd, {
+      alpha: {},
+      beta: {
+        dependsOn: [
+          { variant: 'desktop', target: 'build' },
+        ],
+      },
+    })
+    await rmdir(path.join(cwd, 'beta'))
+    await expect(validateBatchExecution(plan)).rejects.toThrow(/beta:desktop:build.*missing.*beta/)
+  })
+
   it('identifies a continuous dependency of a later product', async () => {
     const cwd = await temporaryDirectory('matrix-batch-')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: {},
       alpha: {
         dependsOn: [
@@ -55,7 +72,7 @@ describe('multi-product dist preflight', () => {
 
   it('allows clean reuse after archive and uncleaned reuse after move without creating future directories', async () => {
     const cwd = await temporaryDirectory('matrix-batch-')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       'beta,qa': {
         artifacts: { mode: 'archive' },
       },
@@ -65,14 +82,14 @@ describe('multi-product dist preflight', () => {
       },
     })
     await validateBatchExecution(plan)
-    expect(await readdir(cwd)).toEqual([])
+    expect((await readdir(cwd)).sort()).toEqual(['alpha', 'beta,qa', 'gamma'])
   })
 
   it('rejects collecting retained output through an aliased parent', async () => {
     const cwd = await temporaryDirectory('matrix-batch-')
     await mkdir(path.join(cwd, 'staging'))
     await symlink(path.join(cwd, 'staging'), path.join(cwd, 'alias'), 'junction')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: {
         artifacts: { mode: 'archive' },
         outputDir: '../staging/release/assets',
@@ -89,7 +106,7 @@ describe('multi-product dist preflight', () => {
     const cwd = await temporaryDirectory('matrix-batch-')
     await mkdir(path.join(cwd, 'artifacts'))
     await symlink(path.join(cwd, 'artifacts'), path.join(cwd, 'alias'), 'junction')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: { artifacts: {} },
       alpha: { outputDir },
     })
@@ -100,7 +117,7 @@ describe('multi-product dist preflight', () => {
     const cwd = await temporaryDirectory('matrix-batch-')
     await mkdir(path.join(cwd, 'release'))
     await symlink(path.join(cwd, 'release'), path.join(cwd, 'alias'), 'junction')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: {
         artifacts: { clean: false },
         outputDir: '../alias',
@@ -115,7 +132,7 @@ describe('multi-product dist preflight', () => {
     await mkdir(path.join(cwd, 'release'))
     await mkdir(path.join(cwd, 'delivered'))
     await symlink('release/../delivered', path.join(cwd, 'artifacts'))
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       alpha: { artifacts: {} },
       beta: { outputDir: 'different' },
     })
@@ -124,7 +141,7 @@ describe('multi-product dist preflight', () => {
 
   it('rejects a source containing its own future delivery directory', async () => {
     const cwd = await temporaryDirectory('matrix-batch-')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: {},
       alpha: { artifacts: {}, outputDir: '../artifacts/alpha' },
     })
@@ -136,7 +153,7 @@ describe('multi-product dist preflight', () => {
     const beta = path.join(cwd, 'artifacts/beta')
     await mkdir(beta, { recursive: true })
     await symlink(beta, path.join(cwd, 'artifacts/alpha'), 'junction')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: { artifacts: {} },
       alpha: { artifacts: {} },
     })
@@ -145,7 +162,7 @@ describe('multi-product dist preflight', () => {
 
   it('rejects path traversal in delivery keys', async () => {
     const cwd = await temporaryDirectory('matrix-batch-')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       'beta': {},
       '../alpha': { artifacts: {} },
     })
@@ -156,7 +173,7 @@ describe('multi-product dist preflight', () => {
     const cwd = await temporaryDirectory('matrix-batch-')
     await mkdir(path.join(cwd, 'beta'))
     await symlink(path.join(cwd, 'beta'), path.join(cwd, 'alias'), 'junction')
-    const plan = batch(cwd, {
+    const plan = await batch(cwd, {
       beta: {},
       alpha: { artifacts: {}, outputDir: '../alias' },
     })
