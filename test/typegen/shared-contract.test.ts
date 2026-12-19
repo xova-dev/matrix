@@ -426,6 +426,23 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     expect(await declaration(cwd)).toBe(prepared)
   })
 
+  it('verifies a nested consumer root before publishing shared dist declarations', async () => {
+    const cwd = await workspace()
+    await symlink(path.join(cwd, 'missing'), 'nested', 'junction')
+    await writeFile('matrix.config.mjs', `export default {
+      projects: {
+        web: { targets: { dist: 'node build.mjs' } },
+        nested: { root: 'nested', targets: { build: 'unused' } },
+      },
+      products: {
+        alpha: { envSchema: { APP_LIMIT: { type: 'number' } }, variants: { app: 'nested' } },
+        beta: { variants: { app: 'web' } },
+      },
+    }`)
+    await expect(runCli(['dist', 'beta'])).rejects.toThrow('Cannot resolve Matrix output ownership through dangling symlink')
+    await expect(declaration(cwd)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('rejects a dangling declaration directory owned by the active dist host', async () => {
     const cwd = await productSchemaWorkspace()
     await mkdir('.matrix')

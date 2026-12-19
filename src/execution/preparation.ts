@@ -64,9 +64,10 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
           const project = loaded.projects[name]!
           return findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
         }
+        const dist = task?.target === 'dist'
         if (task) {
           await activate(selectedPreparation)
-          if (!await discoverHost(task.project))
+          if (!dist && !await discoverHost(task.project))
             return
         }
         if (affected.size) {
@@ -75,8 +76,10 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
           for (const product of Object.values(loaded.products)) {
             for (const { project: name } of Object.values(product.variants)) {
               const project = loaded.projects[name]!
-              if (project.typegen !== false && !roots.has(name))
-                roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+              if (project.typegen !== false && !roots.has(name)) {
+                const directory = resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)
+                roots.set(name, await resolveFuturePath(directory, dist ? 'candidate' : 'owner'))
+              }
             }
           }
         }
@@ -94,11 +97,19 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         }
         // A dist command can start a host directly, even when only a sibling
         // sharing this physical type owner declares additional fields.
-        if (task?.target === 'dist') {
+        if (dist) {
           const extendsSchema = Object.values(loaded.products).some(product => plan.productSchemas?.has(product.key)
             && Object.values(product.variants).some(variant => affected.has(variant.project)))
-          if (!extendsSchema)
+          if (!extendsSchema || !await discoverHost(task.project))
             return
+          // Only participants now need verified ownership. Recheck their
+          // configured paths, not the provisional identities used for grouping.
+          for (const name of affected) {
+            if (!selected.has(name)) {
+              const project = loaded.projects[name]!
+              roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+            }
+          }
         }
         // Native projects still have a preparation lifecycle, but never join type ownership.
         const visited = new Set([
