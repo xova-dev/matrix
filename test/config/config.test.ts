@@ -61,6 +61,39 @@ describe('matrix config', () => {
     })
   })
 
+  it('keeps the workspace root and sibling plans stable when a product module changes', async () => {
+    const cwd = await temporaryDirectory('matrix-split-')
+    const directory = path.join(cwd, 'matrix.config')
+    await fs.mkdir(directory)
+    await fs.writeFile(path.join(directory, 'index.ts'), `
+      import { alpha } from './alpha.ts'
+      const beta = { name: 'Beta', variants: { web: 'web' } }
+      export default {
+        projects: { web: { root: './apps/web', targets: { build: 'node build.mjs' } } },
+        products: { alpha, beta },
+      }
+    `)
+    async function plan(name: string) {
+      await fs.writeFile(path.join(directory, 'alpha.ts'), `export const alpha = { name: '${name}', variants: { web: 'web' } }`)
+      const loaded = await loadMatrixConfig({ cwd })
+      return createExecutionPlan({
+        ...loaded,
+        productNames: ['alpha', 'beta'],
+        target: 'build',
+      }).tasks
+    }
+
+    const before = await plan('Alpha')
+    const after = await plan('Alpha Preview')
+    const web = path.join(cwd, 'apps/web')
+    expect(before).toMatchObject([
+      { product: 'alpha', name: 'Alpha', cwd: web },
+      { product: 'beta', name: 'Beta', cwd: web },
+    ])
+    expect(after[0]!.name).toBe('Alpha Preview')
+    expect(after[1]).toEqual(before[1])
+  })
+
   it('resolves custom c12 $env environments before planning', async () => {
     const cwd = await temporaryDirectory('matrix-config-')
     await fs.writeFile(path.join(cwd, 'matrix.config.mjs'), `export default {

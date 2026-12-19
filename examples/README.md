@@ -41,15 +41,19 @@ the Electron acceptance flow is intentionally explicit.
 
 ## Configuration conventions
 
-Use `matrix.config.ts` and `defineMatrixConfig` from `@xova/matrix`. Projects
+Use one entry point per workspace: `matrix.config.ts` in Basic or
+[`matrix.config/index.ts`](electron-web/matrix.config/index.ts) in Electron/Web.
+Both export `defineMatrixConfig` from `@xova/matrix`. Projects
 declare directories and commands; products declare identity, environment values
 and variants; variants add only necessary overrides and dependencies. Prefer
 string shorthand for a single command or a variant without overrides.
 
 Keep shared values in root `env` or schema defaults, product differences in
 product `env`, and environment differences in `$env: defineMatrixEnv(...)`.
-The two Electron products are explicit so their differences are visible without
-following a configuration factory. Example URLs are public dummy data, not secrets.
+The Electron/Web registry imports [Alpha](electron-web/matrix.config/products/alpha.ts)
+and [Beta](electron-web/matrix.config/products/beta.ts) explicitly. Their projects,
+Desktop dependency and schema defaults live in [shared.ts](electron-web/matrix.config/shared.ts).
+Example URLs are public dummy data, not secrets.
 
 ## Verification boundaries
 

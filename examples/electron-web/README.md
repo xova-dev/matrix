@@ -11,6 +11,23 @@ Web 页面分别具有固定的 Alpha/Beta 页面标识，并显示真实 `virtu
 
 本例使用 electron-vite 6、Vite 8 和 Electron 45；旧版组合继续由独立打包消费者覆盖。main/preload 分别使用 electron-vite 默认的 `MAIN_VITE_` / `PRELOAD_VITE_` 前缀，两者也能访问 `VITE_`；独立 Web 构建只能访问 `VITE_`。
 
+## 只查看产品计划
+
+从仓库根目录执行。`plan` 会加载配置，但不会运行准备或构建命令，无需下载 Electron 二进制。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+cd examples/electron-web
+pnpm exec matrix plan alpha --variant desktop --target build --env staging
+pnpm exec matrix plan beta --variant desktop --target build --env staging
+```
+
+[入口](matrix.config/index.ts)通过 `products: { alpha, beta }` 显式注册产品，不扫描目录。不要同时保留 `matrix.config.ts`。工作区根目录仍是 `examples/electron-web`，项目路径、`.env` 和 `artifacts` 都从这里解析。
+
+- [shared.ts](matrix.config/shared.ts) 定义项目命令、端口、Desktop 对 Web 的依赖和 `VITE_ENABLED` 的默认值。两个产品都用 `satisfies Product` 校验项目名，`Product` 来自 `ProductConfig<typeof projects>`。
+- [alpha.ts](matrix.config/products/alpha.ts) 和 [beta.ts](matrix.config/products/beta.ts) 分别定义品牌、环境值和 Web 项目。只把 Alpha 的 `VITE_PRODUCT_LABEL` 改为 `Alpha Preview`，再运行上面两条 `plan`。检查 `tasks` 的 `product`、`project`、`target` 和 `env`：Alpha 的 `web-alpha` 和 `desktop` 两个构建任务都应显示新标签，Beta 的完整计划应保持不变。对比后还原标签，计划中的环境值请勿公开。
+
 ## 本地运行
 
 从 Matrix 仓库根目录执行（Node 24）：
@@ -56,9 +73,9 @@ pnpm test:electron-web
 5. 每次调用检查共享项目按产品／宿主上下文准备，并在启动任务前恢复当前上下文，不能用跨调用缓存掩盖配置切换问题。
 6. 每次开发启动或构建后，用 TypeScript 和真实生成声明检查 main/preload，关闭 `skipLibCheck`，不使用虚拟模块 paths 补丁。两份模块声明同时加载时应正确区分字段类型。
 
-`check:config` 独立检查 `matrix.config.ts`；`check:types` 使用 TypeScript 7 检查 main/preload 的实际生成声明，包括 `acceptance/scopes.ts` 中的字段隔离、标量类型与只读反例。首次运行只需 `pnpm run prepare:projects`，不必启动开发或构建。scope 仍仅定义在 `electron.vite.config.ts` 中；该宿主配置由真实 electron-vite 构建验证。prepare 会执行配置代码和配置钩子，但不会启动 Electron 或开发服务器。
+`check:config` 独立检查 `matrix.config/index.ts` 及其导入的模块；`check:types` 使用 TypeScript 7 检查 main/preload 的实际生成声明，包括 `acceptance/scopes.ts` 中的字段隔离、标量类型与只读反例。首次运行只需 `pnpm run prepare:projects`，不必启动开发或构建。scope 仍仅定义在 `electron.vite.config.ts` 中；该宿主配置由真实 electron-vite 构建验证。prepare 会执行配置代码和配置钩子，但不会启动 Electron 或开发服务器。
 
-`matrix.config.ts` 显式列出两个产品及其差异，不通过工厂按产品名推导配置。通用布尔默认值放在根级 schema，产品值放在产品 `env`，环境差异放在 `$env`。普通构建和启动脚本位于 `scripts/` 与 Desktop 目录；验收编排、类型探针和应用报告采集位于 `acceptance/`。不要在已有构建产物的本地工作区直接运行 `verify`：它要求干净的临时消费项目，应使用根级 `pnpm test:electron-web`。
+普通构建和启动脚本位于 `scripts/` 与 Desktop 目录；验收编排、类型探针和应用报告采集位于 `acceptance/`。不要在已有构建产物的本地工作区直接运行 `verify`：它要求干净的临时消费项目，应使用根级 `pnpm test:electron-web`。
 
 如果开发或打包后启动命令正常退出，但报告缺失、无法解析或未通过断言，验收会打印产品、环境、阶段、退出码、报告路径及该命令已捕获的 stdout/stderr，然后保留原始错误。成功时仍只打印简短验收摘要，不额外输出命令日志。
 
