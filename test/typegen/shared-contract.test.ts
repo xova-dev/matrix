@@ -405,10 +405,11 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
   it.each(['web', 'alias'])('builds Beta without Alpha’s required field and keeps shared types on direct dist (%s)', async (owner) => {
     const cwd = await workspace()
     vi.stubEnv('APP_LIMIT', undefined)
+    await symlink(cwd, 'linked-project', 'junction')
     await writeFile('matrix.config.mjs', `export default {
       projects: {
         web: { targets: { build: 'node build.mjs', dist: 'node build.mjs' } },
-        alias: { root: '.', targets: { build: 'node build.mjs' } },
+        alias: { root: 'linked-project', targets: { build: 'node build.mjs' } },
       },
       products: {
         alpha: { envSchema: { APP_LIMIT: { type: 'number' } }, variants: { web: '${owner}' } },
@@ -423,6 +424,13 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     await runCli(['dist', 'beta'])
     expect(await runtime(cwd, 'beta')).toEqual({ product: 'beta', web: {} })
     expect(await declaration(cwd)).toBe(prepared)
+  })
+
+  it('rejects a dangling declaration directory owned by the active dist host', async () => {
+    const cwd = await productSchemaWorkspace()
+    await mkdir('.matrix')
+    await symlink(path.join(cwd, 'missing'), path.join(cwd, '.matrix/types'), 'junction')
+    await expect(runCli(['dist', 'beta'])).rejects.toThrow('Cannot resolve Matrix output ownership through dangling symlink')
   })
 
   it('validates a bad product override only when that product is selected', async () => {

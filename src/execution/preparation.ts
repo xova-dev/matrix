@@ -66,13 +66,18 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         }
         if (task) {
           await activate(selectedPreparation)
-          if (task.target !== 'dist' && !await discoverHost(task.project))
+          if (!await discoverHost(task.project))
             return
         }
         if (affected.size) {
-          for (const [name, project] of Object.entries(loaded.projects)) {
-            if (project.typegen !== false && !roots.has(name))
-              roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+          // Only projects with consumers can contribute a declaration. Resolve
+          // their physical roots before comparing aliases or nested owners.
+          for (const product of Object.values(loaded.products)) {
+            for (const { project: name } of Object.values(product.variants)) {
+              const project = loaded.projects[name]!
+              if (project.typegen !== false && !roots.has(name))
+                roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+            }
           }
         }
         let expanded = true
@@ -92,7 +97,7 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         if (task?.target === 'dist') {
           const extendsSchema = Object.values(loaded.products).some(product => plan.productSchemas?.has(product.key)
             && Object.values(product.variants).some(variant => affected.has(variant.project)))
-          if (!extendsSchema || !await discoverHost(task.project))
+          if (!extendsSchema)
             return
         }
         // Native projects still have a preparation lifecycle, but never join type ownership.

@@ -384,6 +384,61 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     expect(await readFile(path.join(cwd, 'built'), 'utf8')).toBe('yes')
   })
 
+  it.each([
+    'baseline',
+    'schema',
+    'native',
+    'referenced',
+    'host',
+  ])('runs dist once despite an unrelated dangling root (%s)', async (scenario) => {
+    const cwd = await nativeWorkspace({
+      projects: {
+        web: {
+          root: 'web',
+          typegen: scenario === 'native'
+            ? false
+            : undefined,
+          prepare: 'node record.mjs prepare',
+          targets: { dist: 'node record.mjs ran' },
+        },
+        other: {
+          root: 'other',
+          targets: { dist: 'unused' },
+        },
+        unused: {
+          root: 'broken',
+          targets: { dist: 'unused' },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: scenario === 'baseline'
+            ? undefined
+            : {
+                VITE_PROBE_LIMIT: { type: 'number' },
+              },
+          variants: scenario === 'referenced'
+            ? { app: 'other', extra: 'unused' }
+            : { app: 'other' },
+        },
+        beta: {
+          variants: { app: 'web' },
+        },
+      },
+    })
+    await mkdir('web')
+    await mkdir('other')
+    await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
+    if (scenario === 'host')
+      await writeFile('web/vite.config.mjs', 'throw new Error("unrelated schema must not load the host")')
+    await writeFile('web/record.mjs', `
+      import { appendFileSync } from 'node:fs'
+      appendFileSync('events', process.argv[2] + ';')
+    `)
+    await runCli(['dist', 'beta'])
+    expect(await readFile('web/events', 'utf8')).toBe('prepare;ran;')
+  })
+
   it.each(['test', 'build'])('does not resolve unrelated type owners for a native %s target with automatic discovery', async (target) => {
     const cwd = await nativeWorkspace({
       projects: {
