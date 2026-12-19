@@ -69,6 +69,14 @@ export function assertEnvSchema(value: unknown): EnvSchema {
   return value as EnvSchema
 }
 
+/** A product may set a root field's value, but cannot replace its declaration. */
+export function assertProductEnvKeys(product: string, schema: EnvSchema, root: EnvSchema): void {
+  for (const key of Object.keys(schema)) {
+    if (Object.hasOwn(root, key))
+      throw new Error(`products.${product}.envSchema.${key} redeclares root envSchema.${key}; use env or $env to override values`)
+  }
+}
+
 /** SemVer without prefixes, whitespace, or numeric prerelease leading zeroes. */
 export function isReleaseVersion(value: unknown): value is string {
   return typeof value === 'string'
@@ -82,6 +90,7 @@ const scalar = v.union([
   v.boolean(),
 ])
 const env = v.optional(v.record(v.string(), scalar))
+const envSchema = v.optional(v.pipe(v.unknown(), v.transform(assertEnvSchema)))
 const version = v.optional(v.pipe(v.string(), v.check(value => isReleaseVersion(value), 'Expected a SemVer release version')))
 const suffix = v.object({
   name: v.optional(v.string()),
@@ -175,15 +184,15 @@ const product = v.object({
   slug: v.optional(v.string()),
   appId: v.optional(v.string()),
   version,
+  envSchema,
   env,
   $env: v.optional(v.record(v.string(), environment)),
   suffixes: v.optional(v.record(v.string(), suffix)),
   variants: v.record(v.string(), variant),
 })
-/** Runtime schema used to validate a loaded Matrix configuration. */
-export const matrixConfigSchema = v.object({
+const config = v.object({
   targetLabels,
-  envSchema: v.optional(v.pipe(v.unknown(), v.transform(assertEnvSchema))),
+  envSchema,
   suffixes: v.optional(v.record(v.string(), suffix)),
   env,
   $env: v.optional(v.record(v.string(), environment)),
@@ -196,6 +205,17 @@ export const matrixConfigSchema = v.object({
     })),
   })),
 })
+
+/** Runtime schema used to validate a loaded Matrix configuration. */
+export const matrixConfigSchema = v.pipe(config, v.transform((value) => {
+  if (value.envSchema) {
+    for (const [name, product] of Object.entries(value.products)) {
+      if (product.envSchema)
+        assertProductEnvKeys(name, product.envSchema, value.envSchema)
+    }
+  }
+  return value
+}))
 
 /** Validates a configuration and throws a Valibot error when it is malformed. */
 export function assertMatrixConfig(value: unknown): v.InferOutput<typeof matrixConfigSchema> {

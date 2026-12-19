@@ -5,6 +5,7 @@ import { mergeEnv } from '../utils/env.js'
 import { resolveFilesystemPath } from '../utils/path.js'
 import { MATRIX_DEFAULTS } from './defaults.js'
 import { evaluateConfig } from './loader.js'
+import { assertEnvSchema, assertProductEnvKeys } from './schema.js'
 
 export { defaultEnvironmentForTarget, MATRIX_DEFAULTS } from './defaults.js'
 
@@ -19,7 +20,7 @@ export { defaultEnvironmentForTarget, MATRIX_DEFAULTS } from './defaults.js'
  * })
  * ```
  */
-export function defineMatrixConfig<const T extends MatrixConfig>(config: T & MatrixConfigConstraints<T>): T {
+export function defineMatrixConfig<const T extends MatrixConfig>(config: T & MatrixConfigConstraints<NoInfer<T>>): T {
   return config
 }
 
@@ -143,8 +144,27 @@ function resolveProductEnvironments(config: MatrixConfig, envName: string): Matr
   return { ...config, products }
 }
 
+export interface NormalizedMatrixConfig {
+  config: MatrixConfig
+  projects: Record<string, NormalizedProject>
+  products: Record<string, NormalizedProduct>
+}
+
 /** Resolves target, identity, and project defaults into execution-ready structures. */
-export function normalizeMatrixConfig(raw: MatrixConfig): { config: MatrixConfig, projects: Record<string, NormalizedProject>, products: Record<string, NormalizedProduct> } {
+export function normalizeMatrixConfig(raw: MatrixConfig): NormalizedMatrixConfig {
+  if (raw.envSchema !== undefined)
+    assertEnvSchema(raw.envSchema)
+  for (const [name, product] of Object.entries(raw.products)) {
+    if (product.envSchema !== undefined) {
+      assertEnvSchema(product.envSchema)
+      if (raw.envSchema)
+        assertProductEnvKeys(name, product.envSchema, raw.envSchema)
+    }
+  }
+  return normalizeParsedConfig(raw)
+}
+
+function normalizeParsedConfig(raw: MatrixConfig): NormalizedMatrixConfig {
   for (const project of Object.values(raw.projects)) {
     if (project.prepare !== undefined)
       validateCommands(project.prepare)
@@ -213,7 +233,7 @@ export function normalizeMatrixConfig(raw: MatrixConfig): { config: MatrixConfig
   return { config: raw, projects, products }
 }
 
-type LoadedMatrixConfig = ReturnType<typeof normalizeMatrixConfig> & {
+interface LoadedMatrixConfig extends NormalizedMatrixConfig {
   configFile: string | undefined
   layers: unknown[] | undefined
   cwd: string
@@ -234,7 +254,7 @@ export async function loadMatrixConfig(options: { cwd?: string, envName?: string
   const loaded = await evaluateConfig({ ...options, cwd, envName })
   const config = resolveProductEnvironments(loaded.config, envName)
   return {
-    ...normalizeMatrixConfig(config),
+    ...normalizeParsedConfig(config),
     configFile: loaded.configFile,
     layers: loaded.layers,
     cwd,

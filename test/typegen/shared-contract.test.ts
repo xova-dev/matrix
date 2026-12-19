@@ -151,6 +151,54 @@ async function workspace(conditional = false, admin = false): Promise<string> {
   return cwd
 }
 
+async function productSchemaWorkspace(betaEnv: Record<string, string> = { APP_QUOTA: '7' }): Promise<string> {
+  const cwd = await workspace()
+  for (const key of [
+    'APP_SHARED',
+    'APP_ENABLED',
+    'APP_LIMIT',
+    'APP_QUOTA',
+  ])
+    vi.stubEnv(key, undefined)
+  await rm(path.join(cwd, 'matrix.config.mjs'))
+  const directory = path.join(cwd, 'matrix.config')
+  await mkdir(directory)
+  await writeFile(path.join(directory, 'index.ts'), `
+    import alpha from './alpha.ts'
+    import beta from './beta.ts'
+    export default {
+      envSchema: { APP_SHARED: { type: 'boolean', default: true } },
+      projects: { web: { prepare: 'node prepare.mjs', targets: { build: 'node build.mjs', dist: 'node build.mjs' } } },
+      products: { alpha, beta },
+    }
+  `)
+  await writeFile(path.join(cwd, 'prepare.mjs'), `
+    import assert from 'node:assert/strict'
+    const alpha = process.env.MATRIX_PRODUCT_KEY === 'alpha'
+    const schema = JSON.parse(process.env.__MATRIX_ENV_SCHEMA)
+    assert.equal(schema.APP_SHARED.type, 'boolean')
+    assert.equal('APP_ENABLED' in schema, alpha)
+    assert.equal('APP_QUOTA' in schema, !alpha)
+    assert.equal(process.env.APP_LIMIT, alpha ? '11' : '22')
+  `)
+  await writeFile(path.join(directory, 'alpha.ts'), `export default {
+    envSchema: {
+      APP_ENABLED: { type: 'boolean', default: false },
+      APP_LIMIT: { type: 'number', default: 11 },
+    },
+    variants: { web: 'web' },
+  }`)
+  await writeFile(path.join(directory, 'beta.ts'), `export default {
+    envSchema: {
+      APP_LIMIT: { type: 'number', default: 22 },
+      APP_QUOTA: { type: 'number' },
+    },
+    $env: { production: { env: ${JSON.stringify(betaEnv)} } },
+    variants: { web: 'web' },
+  }`)
+  return cwd
+}
+
 async function declaration(cwd: string, scope = 'web'): Promise<string> {
   return readFile(path.join(cwd, scope === 'admin'
     ? 'admin'
@@ -227,6 +275,82 @@ function isolatedCli(cwd: string, args: string[], instrumentation = '') {
 }
 
 describe('shared project declaration contract', { timeout: workflowTestTimeout }, () => {
+  it('keeps split product schemas stable across switches and both dist orders without borrowing defaults', async () => {
+    const cwd = await productSchemaWorkspace()
+    await runCli(['prepare', 'alpha', '-e', 'production'])
+    const prepared = await declaration(cwd)
+    for (const field of [
+      'shared: boolean',
+      'enabled?: boolean',
+      'limit: number',
+      'quota?: number',
+      'APP_SHARED: string',
+      'APP_ENABLED?: string',
+      'APP_LIMIT: string',
+      'APP_QUOTA?: string',
+    ])
+      expect(prepared).toContain(`readonly ${field}`)
+
+    const configs = {
+      alpha: { shared: true, enabled: false, limit: 11 },
+      beta: { shared: true, limit: 22, quota: 7 },
+    }
+    for (const products of [
+      ['alpha'],
+      ['beta'],
+      ['alpha', 'beta'],
+      ['beta', 'alpha'],
+    ] as const) {
+      const target = products.length === 1
+        ? 'build'
+        : 'dist'
+      await runCli([
+        target,
+        ...products.flatMap(product => ['-p', product]),
+      ])
+      expect(await declaration(cwd)).toBe(prepared)
+      for (const product of products) {
+        expect(await runtime(cwd, product)).toEqual({ product, web: configs[product] })
+        // A later invocation must produce its own bundle for every selected product.
+        await rm(path.join(cwd, `dist-${product}`), { recursive: true })
+      }
+    }
+  })
+
+  it('validates a bad product override only when that product is selected', async () => {
+    const cwd = await productSchemaWorkspace({ APP_QUOTA: 'invalid-quota' })
+    await runCli(['dist', 'alpha'])
+    expect(await runtime(cwd, 'alpha')).toEqual({
+      product: 'alpha',
+      web: { shared: true, enabled: false, limit: 11 },
+    })
+    await expect(runCli(['dist', 'beta'])).rejects.toThrow('Invalid environment field APP_QUOTA: expected number')
+  })
+
+  it('requires a product field at the consuming Vite build, not during preparation', async () => {
+    const cwd = await productSchemaWorkspace({})
+    await runCli(['prepare', 'beta', '-e', 'production'])
+    expect(await declaration(cwd)).toContain('readonly quota?: number')
+    await expect(isolatedCli(cwd, ['dist', 'beta'])).rejects.toMatchObject({
+      stderr: expect.stringContaining('Missing required environment field APP_QUOTA'),
+    })
+  })
+
+  it('rejects a late Vite string under a sibling product’s boolean key without changing the declaration', async () => {
+    const cwd = await productSchemaWorkspace()
+    await runCli(['prepare', 'beta', '-e', 'production'])
+    const prepared = await declaration(cwd)
+    await writeFile(path.join(cwd, 'build.mjs'), `
+      import { build } from 'vite';
+      process.env.APP_ENABLED = 'true';
+      await build({ envPrefix: 'APP_' });
+    `)
+    await expect(isolatedCli(cwd, ['dist', 'beta'])).rejects.toMatchObject({
+      stderr: expect.stringContaining('APP_ENABLED'),
+    })
+    expect(await declaration(cwd)).toBe(prepared)
+  })
+
   it('selects legacy aliases from the active product within the shared prepared fields', async () => {
     const cwd = await workspace()
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({

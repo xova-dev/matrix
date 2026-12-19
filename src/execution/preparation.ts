@@ -4,7 +4,7 @@ import type { TypeBatch } from '../typegen/project.js'
 import type { ExecutionPlan, ExecutionTask, ProjectPreparation } from '../types.js'
 import type { ExecutionSession } from './session.js'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
-import { MATRIX_ENV_SCHEMA_KEY, readEnvSchema, serializeEnvSchema } from '../config/env-schema.js'
+import { MATRIX_ENV_SCHEMA_KEY, plannedEnvSchema, readEnvSchema } from '../config/env-schema.js'
 import { executionContextKey } from '../product/context.js'
 import { MATRIX_TYPE_CONTRACT_KEY, preparedTypeDeclaration } from '../typegen/coordination.js'
 import { matrixTypeEnvKeys } from '../typegen/generate.js'
@@ -36,7 +36,8 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
       // Both entry points derive collection from the selected type owners.
       // Native preparation still owns its inputs, but owns no type outputs.
       const affected = new Set([...selected].filter(name =>
-        loaded.projects[name]!.typegen !== false && (!task || task.target === 'dev' || task.target === 'build')))
+        loaded.projects[name]!.typegen !== false && (!task || task.target === 'dev' || task.target === 'build'
+          || (task.target === 'dist' && plan.productSchemas))))
       const roots = new Map<string, string>()
       for (const [name, project] of Object.entries(loaded.projects)) {
         if (selected.has(name))
@@ -94,8 +95,9 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         ])
         const batches: TypeBatch[] = []
         const contract: PreparedTypeContract = { strict: false, declarations: [] }
-        const serializedSchema = serializeEnvSchema(loaded.config.envSchema)
-        const envSchema = readEnvSchema({ [MATRIX_ENV_SCHEMA_KEY]: serializedSchema })
+        const activeSchema = task && readEnvSchema({
+          [MATRIX_ENV_SCHEMA_KEY]: plannedEnvSchema(plan, task.product),
+        })
         for (const projectName of visited) {
           const project = loaded.projects[projectName]!
           const root = roots.get(projectName)!
@@ -104,7 +106,12 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
             // Explicit native preparation stays within the selected products.
             if (project.typegen === false && !productNames?.includes(product.key))
               continue
-            for (const variant of Object.values(product.variants).filter(variant => variant.project === projectName)) {
+            const variants = Object.values(product.variants).filter(variant => variant.project === projectName)
+            if (!variants.length)
+              continue
+            const serializedSchema = plannedEnvSchema(plan, product.key)
+            const envSchema = readEnvSchema({ [MATRIX_ENV_SCHEMA_KEY]: serializedSchema })
+            for (const variant of variants) {
               for (const targetName of ['dev', 'build'] as const) {
                 const id = `${product.key}:${variant.id}:${targetName}`
                 try {
@@ -175,7 +182,10 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
             ...(onOutput
               ? { onOutput }
               : {}),
-            onDeclaration: declaration => contract.declarations.push(preparedTypeDeclaration(declaration)),
+            onDeclaration: (declaration) => {
+              if (activeSchema)
+                contract.declarations.push(preparedTypeDeclaration(declaration, activeSchema))
+            },
           }), signal)
         }
         if (task) {

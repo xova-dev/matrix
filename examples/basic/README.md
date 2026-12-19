@@ -19,7 +19,7 @@ It demonstrates:
 - readiness checks for long-running targets
 - product and variant `appId`, `name`, and `slug` values
 - an explicit product release version shared by both variants
-- product-scoped `qa`, `staging`, and `production` environment variables
+- a product-only `envSchema` for `VITE_API_BASE`, with `qa`, `staging`, and `production` values in `$env`
 - environment-specific identity suffixes
 - a variant dependency shared by `dev` and `build`
 - ordered target commands and ZIP or moved build artifacts

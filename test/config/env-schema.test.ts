@@ -116,6 +116,57 @@ async function buildVite(cwd: string, source: string, options: MatrixUnpluginOpt
   return chunk.code
 }
 
+describe('product envSchema', () => {
+  it('loads a product-only declaration without absorbing sibling schemas or applying defaults during normalization', async () => {
+    const cwd = await workspace()
+    const schema = {
+      VITE_PORT: { type: 'number', default: 3000 },
+    }
+    const raw = {
+      projects: {
+        web: {
+          targets: { build: 'vite build' },
+        },
+      },
+      products: {
+        app: {
+          envSchema: schema,
+          $env: {
+            qa: {
+              env: { VITE_PORT: '4200' },
+            },
+          },
+          variants: { web: 'web' },
+        },
+        other: {
+          envSchema: {
+            VITE_LABEL: { type: 'string', default: 'other' },
+          },
+          variants: { web: 'web' },
+        },
+      },
+    }
+    await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
+    const loaded = await loadMatrixConfig({ cwd, envName: 'qa' })
+    expect(loaded.config.envSchema).toBeUndefined()
+    expect(loaded.products.app?.envSchema).toEqual(schema)
+    expect(loaded.products.app?.env).toEqual({ VITE_PORT: '4200' })
+    expect(loaded.products.other?.envSchema).toEqual(raw.products.other.envSchema)
+    expect(loaded.products.other?.env).toBeUndefined()
+  })
+
+  it.each([
+    { type: 'boolean', default: true },
+    { type: 'string', default: 'private-invalid-marker' },
+  ] as const)('rejects even an identical root declaration during parsing and direct normalization', (field) => {
+    const raw = config()
+    raw.products.app!.envSchema = { VITE_ENABLED: field }
+    const message = 'products.app.envSchema.VITE_ENABLED redeclares root envSchema.VITE_ENABLED; use env or $env to override values'
+    expect(() => assertMatrixConfig(raw)).toThrow(message)
+    expect(() => normalizeMatrixConfig(raw)).toThrow(message)
+  })
+})
+
 describe('root envSchema', () => {
   it('resolves defaults and final overrides, preserving runtime types and raw env strings', { timeout: processTestTimeout }, async () => {
     const cwd = await workspace()
@@ -335,10 +386,16 @@ describe('root envSchema', () => {
     {
       NODE_ENV: { type: 'string' },
     },
-  ])('rejects invalid schema declarations', (schema) => {
+  ])('rejects invalid schema declarations in either scope', (schema) => {
     expect(() => assertMatrixConfig({
       ...config(),
       envSchema: schema,
+    })).toThrow()
+    expect(() => assertMatrixConfig({
+      projects: {},
+      products: {
+        app: { envSchema: schema, variants: {} },
+      },
     })).toThrow()
   })
 

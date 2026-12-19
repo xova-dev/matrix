@@ -343,6 +343,10 @@ unchanged declarations, host-native env access, and identical Matrix runtime
 fields with and without inlining. A separate configuration-resolution test covers
 added aliases of prepared fields, invalid or missing schema values, schema drift
 and reserved declarations without repeating these rejections per inline mode.
+Product schema type cases cover inline and split `satisfies ProductConfig`
+configurations, enum defaults, value overrides and root-key redeclarations.
+Real Vite cases switch products and run direct `dist` in both orders, comparing
+shared declarations and checking each product’s runtime values independently.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
 `typegen/shared-contract.test.ts` covers shared-contract lifecycle, dev/build
 contexts, contention, and active-product runtime isolation, including a real Vite

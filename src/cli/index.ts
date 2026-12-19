@@ -85,7 +85,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     return
   if (args.command === CLI_COMMANDS.plan) {
     const { plan } = selection
-    const { envSchema: _envSchema, contexts: _contexts, ...visiblePlan } = plan
+    const { envSchema: _envSchema, productSchemas: _productSchemas, contexts: _contexts, ...visiblePlan } = plan
     const { loaded } = selection
     const sharedKeys = new Set([
       ...loaded.dotenvKeys,
@@ -94,9 +94,10 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
     ])
     const owners = plan.preparations && new Map(plan.tasks.map(task => [task.id, task.product]))
     const visibleEnv = (env: EnvMap, product: string): EnvMap => {
-      const declared = loaded.products[product]!.env
+      const { env: declared, envSchema } = loaded.products[product]!
       return Object.fromEntries(Object.entries(env).filter(([key]) => sharedKeys.has(key)
-        || (declared && Object.hasOwn(declared, key)) || key.startsWith('MATRIX_') || key === 'NODE_ENV'))
+        || (declared && Object.hasOwn(declared, key)) || (envSchema && Object.hasOwn(envSchema, key))
+        || key.startsWith('MATRIX_') || key === 'NODE_ENV'))
     }
     console.log(JSON.stringify({
       ...visiblePlan,
