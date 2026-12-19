@@ -134,7 +134,7 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   it('runs a complete command without prompts and resolves the same plan outside a TTY', async () => {
     const args = {
       command: 'build',
-      product: 'app',
+      products: ['app'],
       variants: ['desktop'],
     }
     const direct = await resolveSelection(args)
@@ -156,7 +156,11 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   it('completes a missing product without asking for an already selected action or environment', async () => {
     vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('run')
     const result = await resolveSelection({ command: 'build', variants: [] })
-    expect(result).toMatchObject({ product: 'app', target: 'build', env: 'production' })
+    expect(result).toMatchObject({
+      products: ['app'],
+      target: 'build',
+      env: 'production',
+    })
     expect(select).toHaveBeenCalledTimes(2)
   })
 
@@ -174,7 +178,11 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     })
     expect(result!.plan.tasks).toHaveLength(1)
     expect(selectionCommand(result!)).toBe('matrix credentials app -v desktop -e development')
-    await expect(resolveSelection({ command: 'credentials', product: 'app', variants: [] })).rejects.toThrow('--variant desktop')
+    await expect(resolveSelection({
+      command: 'credentials',
+      products: ['app'],
+      variants: [],
+    })).rejects.toThrow('--variant desktop')
   })
 
   it('labels the five standard actions without configuration and preserves their command names', async () => {
@@ -277,7 +285,10 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   it('adjusts scope and environment, includes dependencies, and matches the equivalent direct command', async () => {
     vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('variants').mockResolvedValueOnce('env').mockResolvedValueOnce('qa').mockResolvedValueOnce('details').mockResolvedValueOnce('back').mockResolvedValueOnce('run')
     vi.mocked(multiselect).mockResolvedValueOnce(['desktop'])
-    const result = await resolveSelection({ product: 'app', variants: [] })
+    const result = await resolveSelection({
+      products: ['app'],
+      variants: [],
+    })
     expect(result).toEqual(await resolveSelection(parseArgs(selectionCommand(result!).split(' ').slice(1))))
     expect(result).toEqual(await resolveSelection(parseArgs(selectionCommand(result!, true).split(' ').slice(1))))
     expect(result!.plan.tasks[1]!.env).toMatchObject({ VITE_ENDPOINT: 'qa-fixture', NODE_ENV: 'production' })
@@ -292,7 +303,10 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   it('resets adjusted scope and environment when returning to action selection', async () => {
     vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('variants').mockResolvedValueOnce('env').mockResolvedValueOnce('qa').mockResolvedValueOnce('back').mockResolvedValueOnce('dev').mockResolvedValueOnce('run')
     vi.mocked(multiselect).mockResolvedValueOnce(['desktop'])
-    const result = await resolveSelection({ product: 'app', variants: [] })
+    const result = await resolveSelection({
+      products: ['app'],
+      variants: [],
+    })
     expect(result).toMatchObject({ target: 'dev', variants: [], env: 'development' })
     expect(result!.plan.tasks.map(task => task.id)).toEqual(['app:web:dev', 'app:desktop:dev'])
   })
@@ -303,26 +317,38 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
       products: { app: config.products.app },
     }))
     vi.mocked(select).mockResolvedValueOnce('dev').mockResolvedValueOnce('run')
-    expect(await resolveSelection({ variants: [] })).toMatchObject({ product: 'app', target: 'dev' })
+    expect(await resolveSelection({ variants: [] })).toMatchObject({
+      products: ['app'],
+      target: 'dev',
+    })
     expect(select).toHaveBeenCalledTimes(2)
     vi.mocked(select).mockClear()
-    expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({ product: 'app' })
+    expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({
+      products: ['app'],
+    })
     expect(select).not.toHaveBeenCalled()
   })
 
   it('never prompts in a pipe or CI and rejects ambiguous or invalid selections', async () => {
     terminal(false)
     await expect(resolveSelection({ command: 'dev', variants: [] })).rejects.toThrow('Product is required')
-    await expect(resolveSelection({ product: 'app', variants: [] })).rejects.toThrow('Target is required')
+    await expect(resolveSelection({
+      products: ['app'],
+      variants: [],
+    })).rejects.toThrow('Target is required')
     terminal(true)
     for (const value of ['true', '1', 'vendor', ' TRUE ']) {
       vi.stubEnv('CI', value)
       await expect(resolveSelection({ command: 'dev', variants: [] })).rejects.toThrow('Product is required')
     }
-    await expect(resolveSelection({ command: 'dev', product: 'missing', variants: [] })).rejects.toThrow('Unknown product')
     await expect(resolveSelection({
       command: 'dev',
-      product: 'app',
+      products: ['missing'],
+      variants: [],
+    })).rejects.toThrow('Unknown product')
+    await expect(resolveSelection({
+      command: 'dev',
+      products: ['app'],
       variants: ['missing'],
     })).rejects.toThrow('Unknown variant')
     expect(select).not.toHaveBeenCalled()
@@ -334,7 +360,9 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
       vi.stubEnv('CI', value)
       terminalOutput = []
       vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('run')
-      expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({ product: 'app' })
+      expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({
+        products: ['app'],
+      })
       expect(terminalOutput.join('')).toContain('\u001B[?1049h')
       expect(terminalOutput.join('')).toContain('\u001B[?1049l')
     }
@@ -344,7 +372,11 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     const targets = ['help', 'plan', 'doctor', 'prepare']
     const marker = await executableTargets(targets)
     for (const target of targets) {
-      const selection = await resolveSelection({ product: 'app', target, variants: [] })
+      const selection = await resolveSelection({
+        products: ['app'],
+        target,
+        variants: [],
+      })
       const command = selectionCommand(selection!)
       expect(command).toBe(`matrix -p app -t ${target} -e development`)
       await runCli(command.split(' ').slice(1))
@@ -480,7 +512,9 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
   ])('keeps static output when %s=%s', async (key, value) => {
     vi.stubEnv(key, value)
     vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('run')
-    expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({ product: 'app' })
+    expect(await resolveSelection({ command: 'dev', variants: [] })).toMatchObject({
+      products: ['app'],
+    })
     expect(terminalOutput).toEqual([])
     expect(note).not.toHaveBeenCalled()
   })
@@ -525,7 +559,11 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
         },
       },
     }))
-    const selection = await resolveSelection({ command: 'build', product: 'app', variants: [] })
+    const selection = await resolveSelection({
+      command: 'build',
+      products: ['app'],
+      variants: [],
+    })
     expect(selection!.plan.tasks[0]!.env.PLAN_SHELL_ONLY).toBe('unrelated-shell-value')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     await runCli(['plan', 'app', '--target', 'build'])
@@ -549,8 +587,211 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     expect(select).not.toHaveBeenCalled()
   })
 
+  it('confirms the actual product order and replays a whole comma key without prompting', async () => {
+    const product = {
+      variants: { web: 'web' },
+    }
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        web: {
+          targets: { build: 'build', dist: 'package' },
+        },
+      },
+      products: { 'a': product, 'b': product, 'a,b': product },
+    }))
+    vi.mocked(multiselect).mockResolvedValueOnce(['b', 'a,b'])
+    vi.mocked(select).mockResolvedValueOnce('back').mockResolvedValueOnce('run')
+    const selection = await resolveSelection(parseArgs(['dist']))
+    const command = selectionCommand(selection!)
+    expect(command).toBe('matrix dist -p b -p a,b -e production')
+    expect(vi.mocked(note).mock.calls.at(-1)![0]).toMatch(/1\. b · dist.*\n2\. a,b · dist/s)
+    expect(vi.mocked(note).mock.calls.at(-1)![0]).toContain(command)
+    expect(await resolveSelection(parseArgs(command.split(' ').slice(1)))).toEqual(selection)
+    expect(multiselect).toHaveBeenCalledTimes(1)
+    expect(select).toHaveBeenCalledTimes(2)
+    const single = await resolveSelection(parseArgs(['plan', '-p', 'a,b', '-t', 'build']))
+    expect(single!.plan.tasks.map(task => task.id)).toEqual(['a,b:web:build'])
+  })
+
+  it('prints one ordered plan with product-local task and preparation visibility', async () => {
+    vi.stubEnv('ALPHA_ONLY', 'shell-override')
+    const variants = { app: 'shared' }
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        shared: {
+          prepare: 'prepare',
+          targets: { dev: 'serve', build: 'build' },
+        },
+      },
+      products: {
+        alpha: {
+          variants,
+          env: { ALPHA_ONLY: 'alpha' },
+        },
+        beta: { variants },
+      },
+    }))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await runCli([
+      'plan',
+      '--product=beta',
+      '-p',
+      'alpha',
+      '-t',
+      'dev',
+    ])
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(multiselect).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
+    const plan = JSON.parse(String(log.mock.calls[0]![0]))
+    expect(plan).not.toHaveProperty('contexts')
+    expect(plan).not.toHaveProperty('envSchema')
+    for (const steps of [plan.tasks, plan.preparations]) {
+      expect(steps).toMatchObject([
+        {
+          env: { MATRIX_PRODUCT_KEY: 'beta' },
+        },
+        {
+          env: { MATRIX_PRODUCT_KEY: 'alpha', ALPHA_ONLY: 'shell-override' },
+        },
+      ])
+      expect(steps[0].env).not.toHaveProperty('ALPHA_ONLY')
+    }
+    vi.mocked(multiselect).mockResolvedValueOnce(['beta', 'alpha'])
+    vi.mocked(select).mockResolvedValueOnce('dev').mockResolvedValueOnce('run')
+    await runCli(['plan'])
+    expect(log.mock.calls[1]![0]).toBe(log.mock.calls[0]![0])
+    expect(vi.mocked(note).mock.calls[0]![0]).toContain('matrix plan -p beta -p alpha -t dev -e development')
+  })
+
+  it('rejects an invalid batch before any preparation, cleanup or command', async () => {
+    terminal(false)
+    const marker = await executableTargets(['dist'])
+    await writeFile('release', 'previous output')
+    const command = 'node record.mjs'
+    const variants = { app: 'shared' }
+    const service = {
+      project: 'shared',
+      targets: {
+        dist: {
+          dependsOn: [
+            { variant: 'app', target: 'dev' },
+          ],
+        },
+      },
+    }
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        shared: {
+          prepare: command,
+          targets: {
+            dev: command,
+            build: command,
+            dist: {
+              command,
+              outputDir: 'release',
+              artifacts: { mode: 'move' },
+            },
+          },
+        },
+        other: {
+          targets: { build: command },
+        },
+      },
+      products: {
+        'beta': { variants, version: '1.0.0' },
+        'alpha': {
+          variants: { app: service },
+          version: '1.0.0',
+        },
+        'empty': { variants: {} },
+        'unsupported': {
+          variants: { app: 'other' },
+        },
+        'a:b': {
+          variants: { c: 'shared' },
+          version: '1.0.0',
+        },
+        'a': {
+          variants: { 'b:c': 'shared' },
+          version: '1.0.0',
+        },
+      },
+    }))
+    for (const [key, reason] of [
+      ['missing', /Unknown product/],
+      ['empty', /No variants/],
+      ['unsupported', /not available/],
+      ['alpha', /alpha:app:dev/],
+    ] as const) {
+      await expect(runCli(['dist', '-p', 'beta', '-p', key])).rejects.toThrow(reason)
+    }
+    await expect(runCli(['dist', '-p', 'a:b', '-p', 'a'])).rejects.toThrow('Ambiguous task ID')
+    await expect(runCli(['build', '-p', 'beta', '-p', 'alpha'])).rejects.toThrow('plan or dist')
+    await expect(runCli([
+      '-p',
+      'beta',
+      '-p',
+      'alpha',
+      '-t',
+      'build',
+    ])).rejects.toThrow('plan or dist')
+    await expect(runCli(['-p', 'beta', '-p', 'alpha'])).rejects.toThrow('Target is required')
+    expect(await readFile('release', 'utf8')).toBe('previous output')
+    await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('packages in argument order, keeps the first artifact and never starts a third product after failure', async () => {
+    terminal(false)
+    const product = {
+      version: '1.0.0',
+      variants: { desktop: 'shared' },
+    }
+    await writeFile('matrix.config.json', JSON.stringify({
+      projects: {
+        shared: {
+          targets: {
+            dist: {
+              command: 'node package.mjs',
+              outputDir: 'release',
+              artifacts: { mode: 'move' },
+            },
+          },
+        },
+      },
+      products: { alpha: product, beta: product, gamma: product },
+    }))
+    await writeFile('package.mjs', `
+      import { appendFileSync, writeFileSync } from 'node:fs';
+      const key = process.env.MATRIX_PRODUCT_KEY;
+      appendFileSync('started', key + ';');
+      if (key === 'alpha') process.exit(7);
+      writeFileSync('release/owner', key);
+    `)
+    const messages: string[] = []
+    vi.spyOn(consola, 'info').mockImplementation((message) => {
+      messages.push(String(message))
+    })
+    await expect(runCli([
+      '-p',
+      'beta',
+      '--product=alpha',
+      '-p',
+      'gamma',
+      '-t',
+      'dist',
+    ])).rejects.toThrow('code 7')
+    expect(await readFile('started', 'utf8')).toBe('beta;alpha;')
+    const summary = messages.at(-1)!
+    expect(summary).toMatch(/Product beta: completed.*Product alpha: failed.*Product gamma: not run/s)
+    const artifact = summary.match(/Artifact: (.+)/)![1]!
+    expect(artifact).toContain('/beta/production/')
+    expect(await readFile(path.join(artifact, 'owner'), 'utf8')).toBe('beta')
+  })
+
   it('restores the normal terminal before printing an interactively selected plan', async () => {
-    vi.mocked(select).mockResolvedValueOnce('app').mockResolvedValueOnce('build').mockResolvedValueOnce('run')
+    vi.mocked(multiselect).mockResolvedValueOnce(['app'])
+    vi.mocked(select).mockResolvedValueOnce('build').mockResolvedValueOnce('run')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {
       expect(terminalOutput.join('')).toContain('\u001B[?1049l')
     })

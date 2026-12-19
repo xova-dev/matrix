@@ -150,8 +150,11 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     try {
       const id = `${productName}:${variantName}:${targetName}`
       const existing = tasks.get(id)
-      if (existing)
+      if (existing) {
+        if (existing.product !== productName || existing.variant !== variantName || existing.target !== targetName)
+          throw new Error(`Ambiguous task ID ${id}; rename the conflicting product, variant or target`)
         return existing
+      }
       if (visiting.has(id)) {
         const stack = [...visiting]
         const cycle = stack.slice(stack.indexOf(id))
@@ -270,9 +273,15 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     const selected = input.variantNames?.length
       ? input.variantNames
       : Object.keys(product.variants)
+    if (!selected.length && input.productNames.length > 1)
+      throw new Error(`No variants configured for product ${productName}`)
     for (const variantName of selected) addTask(productName, variantName, input.target)
   }
 
+  for (const preparation of preparations.values()) {
+    if (tasks.has(preparation.id))
+      throw new Error(`Ambiguous preparation and task ID: ${preparation.id}`)
+  }
   return executionPlan(input, ordered, [
     ...preparations.values(),
   ])

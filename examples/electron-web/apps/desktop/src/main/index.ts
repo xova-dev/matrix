@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, nativeImage } from 'electron'
 import { matrix } from 'virtual:matrix/runtime/main'
 import { reportRuntime } from '../../../../acceptance/report'
 
@@ -17,8 +18,14 @@ const timeout = output
   ? setTimeout(() => app.exit(1), 20_000)
   : undefined
 app.whenReady().then(async () => {
+  const png = await readFile(path.join(app.getAppPath(), 'icons', `${matrix.product.key}.png`))
+  const icon = nativeImage.createFromBuffer(png)
+  if (icon.isEmpty())
+    throw new Error(`Invalid icon for ${matrix.product.key}`)
+  app.dock?.setIcon(icon)
   const window = new BrowserWindow({
     title: matrix.product.name,
+    icon,
     show: !output,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -32,7 +39,7 @@ app.whenReady().then(async () => {
   else
     await window.loadURL(matrix.config.rendererUrl)
   if (output) {
-    await reportRuntime(window, output, matrix, app.isPackaged)
+    await reportRuntime(window, output, matrix, png)
     clearTimeout(timeout)
     app.quit()
   }

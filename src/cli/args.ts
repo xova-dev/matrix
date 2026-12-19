@@ -11,7 +11,7 @@ export const CLI_COMMANDS = {
 
 export interface Args {
   command?: string
-  product?: string
+  products?: string[]
   variants: string[]
   env?: string
   target?: string
@@ -19,7 +19,12 @@ export interface Args {
 }
 
 const options = {
-  product: { type: 'string', short: 'p', description: 'Product key (alternative to the second positional argument)' },
+  product: {
+    type: 'string',
+    short: 'p',
+    multiple: true,
+    description: 'One whole product key; repeat in order for plan or dist instead of a positional product',
+  },
   variant: {
     type: 'string',
     short: 'v',
@@ -60,6 +65,8 @@ export async function cliHelp(): Promise<string> {
     '  matrix dev app                      Run directly with target defaults',
     '  matrix build app -v web -e staging',
     '  matrix plan app -t dist -e production',
+    '  matrix plan -p beta -p alpha -t build',
+    '  matrix dist -p beta -p alpha        Package in order; stop on first failure',
     '  matrix -p app -t dev',
     '',
     'In a terminal, missing product/action selections open the wizard. Complete commands',
@@ -77,11 +84,12 @@ export function parseArgs(argv: string[]): Args {
     tokens: true,
   })
   const seen = new Set<string>()
+  const products = new Set<string>()
   const variants: string[] = []
   for (const token of tokens) {
     if (token.kind !== 'option')
       continue
-    if (token.name !== 'variant' && seen.has(token.name))
+    if (token.name !== 'variant' && token.name !== 'product' && seen.has(token.name))
       throw new Error(`Duplicate option: --${token.name}`)
     seen.add(token.name)
     // Preserve the existing -e=value spelling without parsing argv a second time.
@@ -91,27 +99,39 @@ export function parseArgs(argv: string[]): Args {
     if (value !== undefined && !value.trim())
       throw new Error(`Option ${token.rawName} requires a non-empty value`)
     if (value !== undefined) {
-      if (token.name === 'variant')
+      if (token.name === 'variant') {
         variants.push(...value.split(',').map(name => name.trim()))
-      else if (token.name === 'product' || token.name === 'target' || token.name === 'env')
+      }
+      else if (token.name === 'product') {
+        if (products.has(value))
+          throw new Error(`Duplicate product: ${value}`)
+        products.add(value)
+      }
+      else if (token.name === 'target' || token.name === 'env') {
         values[token.name] = value
+      }
     }
   }
   if (positionals.length > 2)
     throw new Error(`Unexpected argument: ${positionals[2]}`)
-  if (positionals.some(value => !value))
+  if (positionals.some(value => !value.trim()))
     throw new Error('Unexpected empty argument')
   const [command, product] = positionals
-  if (product !== undefined && values.product !== undefined)
-    throw new Error('Product was provided more than once')
+  if (product !== undefined) {
+    if (products.size)
+      throw new Error('Product was provided more than once; use only --product for multiple products')
+    products.add(product)
+  }
   if (variants.some(name => !name))
     throw new Error('Option --variant contains an empty variant name')
   return {
     ...(command
       ? { command }
       : {}),
-    ...(product || values.product
-      ? { product: product ?? values.product! }
+    ...(products.size
+      ? {
+          products: [...products],
+        }
       : {}),
     variants: [
       ...new Set(variants),
@@ -132,9 +152,9 @@ export function parseArgs(argv: string[]): Args {
 export function validateCliArgs(args: Args): void {
   if (args.help || args.command === CLI_COMMANDS.help)
     return
-  if (args.command === CLI_COMMANDS.doctor && (args.product || args.target || args.variants.length))
+  if (args.command === CLI_COMMANDS.doctor && (args.products || args.target || args.variants.length))
     throw new Error('doctor only accepts --env')
-  if (args.command === CLI_COMMANDS.prepare && (args.target || args.variants.length))
+  if (args.command === CLI_COMMANDS.prepare && (args.target || args.variants.length || (args.products?.length ?? 0) > 1))
     throw new Error('prepare only accepts a product and --env')
   if (args.command && args.command !== CLI_COMMANDS.plan && args.target)
     throw new Error(`Target is already selected by command ${args.command}; use --target only with plan or --product`)

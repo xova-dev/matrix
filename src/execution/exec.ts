@@ -213,7 +213,7 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
     }
   }
 
-  async function runPreparation(preparation: ProjectPreparation): Promise<void> {
+  async function runPreparation(preparation: ProjectPreparation, affectedTask = preparation.beforeTask): Promise<void> {
     // Shared-context preparations are created during execution, after the plan's
     // initial sanitization. Never pass an inherited CLI handshake to user setup.
     delete preparation.env[MATRIX_TYPE_CONTRACT_KEY]
@@ -221,8 +221,8 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
       id: preparation.id,
       phase: 'preparation',
       project: preparation.project,
-      ...(preparation.beforeTask
-        ? { affectedTask: preparation.beforeTask }
+      ...(affectedTask
+        ? { affectedTask }
         : {}),
     }, [
       { path: preparation.cwd, access: 'write' },
@@ -239,7 +239,7 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
         ...(task
           ? { project: task.project }
           : {}),
-      }, () => options.preparation!.prepare(task, runPreparation, controller.signal, session))
+      }, () => options.preparation!.prepare(task, step => runPreparation(step, task?.id), controller.signal, session))
       return
     }
     for (const preparation of plan.preparations ?? []) {
@@ -262,6 +262,7 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
       if (cancelled)
         break
 
+      report.beginTask(task.product)
       for (const dependency of task.dependsOn) {
         const running = session.command(dependency.id)
         if (!running)
@@ -313,7 +314,7 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
 
       if (!task.continuous && task.artifacts) {
         const artifacts = task.artifacts
-        const artifactPath = await inPhase({ id: task.id, phase: 'artifact handling', project: task.project }, () => session.use(task.id, [
+        await inPhase({ id: task.id, phase: 'artifact handling', project: task.project }, () => session.use(task.id, [
           { path: task.outputDir, access: 'write' },
           {
             path: path.join(plan.artifactsRoot, task.product, plan.envName),
@@ -332,8 +333,8 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
           mode: artifacts.mode,
           format: artifacts.format,
           retention: plan.artifactRetention,
+          onArtifact: report.artifact,
         }), controller.signal))
-        report.artifact(artifactPath)
       }
       if (!task.continuous)
         report.complete(task.id)

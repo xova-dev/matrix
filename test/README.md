@@ -10,6 +10,8 @@ programs stay in `fixtures/`.
 
 CLI selection tests cover default target labels, root/project/product overrides, custom actions, and label conflicts across the advertised scope (including with an explicit variant filter). Labels do not add commands to the menu.
 
+Multi-product CLI cases cover repeated whole keys, wizard order and replay, per-product plan visibility, validation before cleanup, and stopping on the second failure with the first artifact intact. Execution cases cover physical path overlap, continuous dependencies, shared preparation attribution, cancellation, retention failures and pruned deliveries.
+
 `config/config.test.ts` checks that `matrix.config/index.ts` preserves workspace-relative project paths and that editing one product module leaves the other product's task unchanged. Unknown projects identify the original short or object reference in the product. The packed Vite consumers typecheck split products against the installed declarations, including literal types after assembly, string references to numeric keys, module augmentation and existing dynamic configurations. A product with checked keys can be used as a plain `ProductConfig`, but not vice versa. Each misspelled reference or excess field must fail on its own property line.
 
 ## Compatibility matrix
@@ -67,7 +69,7 @@ hits. Consumer directories, node_modules, and build outputs are not cached.
 
 Compatibility steps set TMPDIR/TEMP/TMP to runner.temp so Windows temporary consumers stay on the checkout volume and reuse its pnpm store. CLI and Vite consumers use paths containing spaces. The matrix command passes the runner temporary directory to the package check. Local checks do not establish Windows cache transport or download counts; those require a hosted Windows run. Shared quality checks do not select npm caching because they run pnpm commands; the compatibility matrix enables both npm and pnpm download caches.
 
-Quality and compatibility jobs install the workspace, including example type/config checks but not real app startup. The existing on-demand `pnpm test:electron-web` command still packs the current source and installs the example's complete locked dependencies in a separate consumer before preparation, both development runs and all three packaged application runs. No default job or release fallback runs that command.
+Quality and compatibility jobs install the workspace, including example type/config checks but not real app startup. The existing on-demand `pnpm test:electron-web` command still packs the current source and installs the example's complete locked dependencies in a separate consumer before preparation, both development runs and packaged application launches, including the retained Alpha after Beta fails. No default job or release fallback runs that command.
 
 Vitest retains its default worker concurrency and per-file isolation. Compare the same heavy files with `pnpm exec vitest run <files> --isolate`, then repeat with `--maxWorkers 2` or `--maxWorkers 1` in alternating order. Keep the pool, test cases and dependencies unchanged and run comparisons sequentially. Lower concurrency must show a repeatable benefit on the target runner before adoption; local macOS timings do not establish hosted performance.
 

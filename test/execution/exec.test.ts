@@ -351,6 +351,128 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     expect(process.listenerCount('SIGTERM')).toBe(listeners.SIGTERM)
   })
 
+  it('attributes shared preparation failures to the active product, not the context being collected', async () => {
+    const cwd = await temporaryDirectory('matrix-exec-shared-prepare-')
+    const beta = task('beta:desktop:build', 'echo', { product: 'beta' })
+    const alpha = task('alpha:desktop:build', 'echo', { product: 'alpha' })
+    const shared = scriptedTask(`prepare:${alpha.id}`, 'process.exit(7)', { cwd })
+    await expect(runExecutionPlan({
+      ...plan([beta, alpha]),
+      preparations: [
+        { ...shared, beforeTask: alpha.id },
+      ],
+    }, {
+      preparation: {
+        cwd,
+        prepare: async (_task, run) => run(shared),
+      },
+    })).rejects.toThrow('prepare:alpha:desktop:build exited with code 7')
+
+    expect(summary()).toContain([
+      '  Product beta: failed',
+      '    beta:desktop:build: not run',
+      '    prepare:alpha:desktop:build: failed',
+      '  Product alpha: not run',
+      '    prepare:alpha:desktop:build: not run',
+      '    alpha:desktop:build: not run',
+    ].join('\n'))
+    expect(summary()).toContain('preparation, project project, affected task beta:desktop:build, step 1/1')
+  })
+
+  it('keeps actual deliveries when retention fails after the second product publishes', async () => {
+    const cwd = await temporaryDirectory('matrix-exec-partial-delivery-')
+    const artifactsRoot = path.join(cwd, 'artifacts')
+    const dist = (product: string) => scriptedTask(`${product}:desktop:dist`, 'require("node:fs").writeFileSync("dist/result", process.env.PRODUCT)', {
+      cwd,
+      product,
+      target: 'dist',
+      projectRoot: cwd,
+      outputDir: path.join(cwd, 'dist'),
+      env: { PRODUCT: product },
+      version: '1.0.0',
+      artifacts: { mode: 'move', format: 'zip', clean: true },
+    })
+    const destination = (product: string) => path.join(artifactsRoot, product, 'development')
+    await fs.mkdir(destination('alpha'), { recursive: true })
+    // Retention stats matching candidates after the final rename.
+    const dangling = 'desktop-0.1.0-20000101-000000.zip'
+    await fs.symlink(path.join(cwd, 'missing'), path.join(destination('alpha'), dangling), 'junction')
+    await expect(runExecutionPlan({
+      ...plan([
+        dist('beta'),
+        dist('alpha'),
+        dist('gamma'),
+      ]),
+      artifactsRoot,
+    })).rejects.toThrow('ENOENT')
+
+    const deliveries: string[] = []
+    for (const product of ['beta', 'alpha']) {
+      const file = (await fs.readdir(destination(product))).find(name => name !== dangling)!
+      const delivered = path.join(destination(product), file)
+      expect(await fs.readFile(path.join(delivered, 'result'), 'utf8')).toBe(product)
+      deliveries.push(delivered)
+    }
+    expect(summary()).toContain([
+      '  Product beta: completed',
+      '    beta:desktop:dist: completed',
+      `    Artifact: ${deliveries[0]}`,
+      '  Product alpha: failed',
+      '    alpha:desktop:dist: failed',
+      `    Artifact: ${deliveries[1]}`,
+      '  Product gamma: not run',
+      '    gamma:desktop:dist: not run',
+    ].join('\n'))
+    expect(summary()).toContain('Failure: alpha:desktop:dist [artifact handling, project project]')
+    expect(existsSync(destination('gamma'))).toBe(false)
+  })
+
+  it('distinguishes retained and pruned deliveries for two targets of the same variant', async () => {
+    const cwd = await temporaryDirectory('matrix-exec-retention-')
+    const artifactsRoot = path.join(cwd, 'artifacts')
+    const destination = path.join(artifactsRoot, 'beta', 'development')
+    const stale = 'desktop-0.1.0-20000101-000000'
+    await fs.mkdir(path.join(destination, stale), { recursive: true })
+    const build = scriptedTask('beta:desktop:build', 'require("node:fs").writeFileSync("dist/result", "build")', {
+      cwd,
+      projectRoot: cwd,
+      product: 'beta',
+      target: 'build',
+      outputDir: path.join(cwd, 'dist'),
+      version: '1.0.0',
+      artifacts: { mode: 'archive', format: 'zip', clean: true },
+    })
+    const dist: ExecutionTask = {
+      ...build,
+      id: 'beta:desktop:dist',
+      target: 'dist',
+      dependsOn: [
+        { id: build.id, condition: 'completed' },
+      ],
+      artifacts: { mode: 'move', format: 'zip', clean: true },
+    }
+    await runExecutionPlan({
+      ...plan([
+        build,
+        dist,
+        task('alpha:desktop:dist', 'echo', { product: 'alpha' }),
+      ]),
+      artifactsRoot,
+      artifactRetention: 1,
+    })
+
+    const retained = await fs.readdir(destination)
+    expect(retained).toHaveLength(1)
+    expect(summary()).toContain('Product beta: completed')
+    expect(summary()).not.toContain(stale)
+    const rows = summary().split('\n').filter(line => /^ {4}(?:Artifact|Pruned artifact): /.test(line))
+    expect(rows).toContain(`    Artifact: ${path.join(destination, retained[0]!)}`)
+    expect(rows).toHaveLength(2)
+    const removed = rows.find(line => line.startsWith('    Pruned artifact: '))!.slice('    Pruned artifact: '.length)
+    expect(removed).toContain(path.join(destination, 'desktop-1.0.0-'))
+    await expect(fs.stat(removed)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('identifies artifact failures and does not complete a task whose artifact was not delivered', async () => {
     const cwd = await temporaryDirectory('matrix-exec-missing-artifact-')
     const missing = scriptedTask('app:web:build', 'process.exit(0)', {
@@ -479,7 +601,8 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     ].join(String.fromCharCode(10)), {
       env: { MATRIX_TEST_READY: ready },
     })
-    const next = scriptedTask('app:next:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
+    const next = scriptedTask('other:next:test', 'require("node:fs").writeFileSync(process.env.MATRIX_TEST_MARKER, "started")', {
+      product: 'other',
       env: { MATRIX_TEST_MARKER: nextMarker },
     })
     const execution = runExecutionPlan(plan([running, next]))
@@ -489,8 +612,10 @@ describe('runExecutionPlan', { timeout: processTestTimeout }, () => {
     expect((await execution).cancelled).toBe('SIGINT')
     await expectProcessStopped(pid)
     await expect(fs.stat(nextMarker)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(summary()).toContain('Product app: cancelled')
     expect(summary()).toContain('app:running:test: cancelled')
-    expect(summary()).toContain('app:next:test: not run')
+    expect(summary()).toContain('Product other: not run')
+    expect(summary()).toContain('other:next:test: not run')
     expect(summary()).not.toContain('Failure:')
   })
 

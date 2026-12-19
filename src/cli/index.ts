@@ -60,22 +60,14 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
         ? { envName: args.env }
         : {}),
     })
-    const selectedProduct = args.product ? loaded.products[args.product] : undefined
-    if (args.product && !selectedProduct)
-      throw new Error(`Unknown product: ${args.product}`)
-    const products = selectedProduct
-      ? [selectedProduct]
-      : Object.values(loaded.products)
-    const plan = createPreparationPlan({
-      ...loaded,
-      productNames: products.map(product => product.key),
-    })
+    const productNames = args.products ?? Object.keys(loaded.products)
+    const plan = createPreparationPlan({ ...loaded, productNames })
     const report = new ExecutionReport(plan)
     let result
     try {
       result = await runExecutionPlan(plan, {
         report,
-        preparation: createPreparation(loaded, plan, products.map(product => product.key), output => report.artifact(output)),
+        preparation: createPreparation(loaded, plan, productNames, output => report.artifact(output)),
       })
     }
     finally {
@@ -94,21 +86,31 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
   if (args.command === CLI_COMMANDS.plan) {
     const { plan } = selection
     const { envSchema: _envSchema, contexts: _contexts, ...visiblePlan } = plan
-    const declaredEnvKeys = new Set(selection.declaredEnvKeys)
-    const visibleEnv = (env: EnvMap): EnvMap => Object.fromEntries(Object.entries(env).filter(([key]) => declaredEnvKeys.has(key) || key.startsWith('MATRIX_') || key === 'NODE_ENV'))
+    const { loaded } = selection
+    const sharedKeys = new Set([
+      ...loaded.dotenvKeys,
+      ...Object.keys(loaded.config.env ?? {}),
+      ...Object.keys(loaded.config.envSchema ?? {}),
+    ])
+    const owners = plan.preparations && new Map(plan.tasks.map(task => [task.id, task.product]))
+    const visibleEnv = (env: EnvMap, product: string): EnvMap => {
+      const declared = loaded.products[product]!.env
+      return Object.fromEntries(Object.entries(env).filter(([key]) => sharedKeys.has(key)
+        || (declared && Object.hasOwn(declared, key)) || key.startsWith('MATRIX_') || key === 'NODE_ENV'))
+    }
     console.log(JSON.stringify({
       ...visiblePlan,
       ...(plan.preparations
         ? {
             preparations: plan.preparations.map(step => ({
               ...step,
-              env: visibleEnv(step.env),
+              env: visibleEnv(step.env, owners!.get(step.beforeTask!)!),
             })),
           }
         : {}),
       tasks: plan.tasks.map(({ env, ...task }) => ({
         ...task,
-        env: visibleEnv(env),
+        env: visibleEnv(env, task.product),
       })),
     }, null, 2))
     return

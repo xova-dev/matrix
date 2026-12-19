@@ -15,6 +15,7 @@ export interface MaterializeArtifactOptions {
   mode: 'move' | 'archive' | 'both'
   format: 'zip' | 'tar.gz'
   retention: number
+  onArtifact?: (file: string, status: 'delivered' | 'pruned') => void
   now?: Date
 }
 
@@ -67,7 +68,7 @@ function isArtifactForVariant(name: string, variant: string): boolean {
   return isPackageVersion(prefix.slice(variant.length + 1))
 }
 
-async function pruneArtifacts(directory: string, variant: string, keep: number): Promise<void> {
+async function pruneArtifacts(directory: string, { variant, retention, onArtifact }: MaterializeArtifactOptions): Promise<void> {
   const entries = await readdir(directory, { withFileTypes: true })
   const candidates = entries
     .filter(entry => isArtifactForVariant(entry.name, variant) && (entry.isDirectory() || entry.name.endsWith('.zip') || entry.name.endsWith('.tar.gz')))
@@ -77,8 +78,11 @@ async function pruneArtifacts(directory: string, variant: string, keep: number):
       modifiedAt: (await stat(path.join(directory, entry.name))).mtimeMs,
     }))
   const sorted = (await Promise.all(candidates)).sort((left, right) => right.timestamp.localeCompare(left.timestamp) || right.modifiedAt - left.modifiedAt)
-  for (const entry of sorted.slice(Math.max(keep, 0)))
-    await rm(path.join(directory, entry.name), { recursive: true, force: true })
+  for (const entry of sorted.slice(Math.max(retention, 0))) {
+    const file = path.join(directory, entry.name)
+    await rm(file, { recursive: true, force: true })
+    onArtifact?.(file, 'pruned')
+  }
 }
 
 export async function materializeArtifact(options: MaterializeArtifactOptions): Promise<string> {
@@ -116,7 +120,7 @@ export async function materializeArtifact(options: MaterializeArtifactOptions): 
       committed = true
     }
     catch (error) {
-      if (sourceMoved && !committed) {
+      if (sourceMoved) {
         await rename(temporaryMovedPath, options.sourceDir).catch((restoreError: unknown) => {
           throw new AggregateError([error, restoreError], `Unable to restore artifact source directory: ${options.sourceDir}`)
         })
@@ -124,12 +128,16 @@ export async function materializeArtifact(options: MaterializeArtifactOptions): 
       throw error
     }
     finally {
-      await rm(temporaryArchive, { force: true })
+      if (!committed)
+        await rm(temporaryArchive, { force: true })
     }
   }
 
-  await pruneArtifacts(artifactDirectory, options.variant, options.retention)
-  return options.mode === 'archive'
+  // Delivery and each removal are durable even if a later retention operation fails.
+  const delivered = options.mode === 'archive'
     ? archivePath
     : movedPath
+  options.onArtifact?.(delivered, 'delivered')
+  await pruneArtifacts(artifactDirectory, options)
+  return delivered
 }

@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { execa } from 'execa'
@@ -32,14 +34,21 @@ async function launch(report) {
   return { output, result }
 }
 
-function report(product, environment, packaged) {
+function report(product, environment, target) {
+  const packaged = target !== 'dev'
+  const name = product === 'alpha'
+    ? 'Matrix Alpha'
+    : 'Matrix Beta'
+  const appId = `dev.matrix.${product}`
+  const icon = readFileSync(new URL(`../../examples/electron-web/apps/desktop/icons/${product}.png`, import.meta.url))
   const suffix = environment === 'production'
     ? ''
     : environment === 'development'
       ? '-dev'
       : '-staging'
   const snapshot = scope => ({
-    product: { key: product },
+    product: { key: product, name, appId },
+    target,
     environment,
     isDevelopment: !packaged,
     config: {
@@ -63,7 +72,12 @@ function report(product, environment, packaged) {
   })
   return {
     packaged,
-    metadata: { product, appId: `dev.matrix.${product}` },
+    metadata: {
+      product,
+      name,
+      appId,
+      iconSha256: hash('sha256', icon),
+    },
     main: snapshot('main'),
     preload: snapshot('preload'),
     runtime: {
@@ -74,18 +88,20 @@ function report(product, environment, packaged) {
 }
 
 it.each([
-  ['alpha', 'development', false],
-  ['beta', 'production', true],
-])('diagnoses a missing %s / %s report after exit 0', async (product, environment, packaged) => {
+  ['alpha', 'development', 'dev'],
+  ['beta', 'production', 'build'],
+])('diagnoses a missing %s / %s report after exit 0', async (product, environment, target) => {
   const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { output, result } = await launch()
-  await expect(verifyReport(output, result, product, environment, packaged)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(verifyReport(output, result, product, environment, target)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(result.exitCode).toBe(0)
   expect(errorLog).toHaveBeenCalledOnce()
   const diagnostic = errorLog.mock.calls[0].join('\n')
   expect(diagnostic).toContain(`product=${product}`)
   expect(diagnostic).toContain(`environment=${environment}`)
-  expect(diagnostic).toContain(`phase=${packaged ? 'packaged' : 'development'}`)
+  expect(diagnostic).toContain(`phase=${target === 'dev'
+    ? 'development'
+    : 'packaged'}`)
   expect(diagnostic).toContain('exitCode=0')
   expect(diagnostic).toContain(output)
   expect(diagnostic).toContain('wrapper: execution succeeded')
@@ -99,17 +115,17 @@ it.each([
 ])('diagnoses an invalid report %s without replacing its error', async (contents, name) => {
   const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { output, result } = await launch(contents)
-  await expect(verifyReport(output, result, 'alpha', 'staging', true)).rejects.toMatchObject({ name })
+  await expect(verifyReport(output, result, 'alpha', 'staging', 'dist')).rejects.toMatchObject({ name })
   expect(errorLog).toHaveBeenCalledOnce()
   expect(errorLog.mock.calls[0].join('\n')).toContain(result.all)
 })
 
 it('retains assertion failures and captured output for a parsed but incorrect report', async () => {
   const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const invalid = report('alpha', 'development', false)
+  const invalid = report('alpha', 'development', 'dev')
   invalid.preload.config.scopeValue = '101'
   const { output, result } = await launch(JSON.stringify(invalid))
-  await expect(verifyReport(output, result, 'alpha', 'development', false)).rejects.toMatchObject({
+  await expect(verifyReport(output, result, 'alpha', 'development', 'dev')).rejects.toMatchObject({
     name: 'AssertionError',
     actual: '101',
     expected: 101,
@@ -118,25 +134,36 @@ it('retains assertion failures and captured output for a parsed but incorrect re
   expect(errorLog.mock.calls[0].join('\n')).toContain(result.all)
 })
 
+it.each(['name', 'iconSha256'])('rejects a packaged Alpha application carrying Beta’s %s', async (key) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const invalid = report('alpha', 'staging', 'dist')
+  invalid.metadata[key] = report('beta', 'staging', 'dist').metadata[key]
+  const { output, result } = await launch(JSON.stringify(invalid))
+  await expect(verifyReport(output, result, 'alpha', 'staging', 'dist')).rejects.toMatchObject({
+    name: 'AssertionError',
+    actual: invalid.metadata[key],
+  })
+})
+
 it('identifies an empty command capture explicitly', async () => {
   const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { output } = await launch()
   const result = await execa(process.execPath, ['-e', ''], { all: true })
-  await expect(verifyReport(output, result, 'alpha', 'development', false)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(verifyReport(output, result, 'alpha', 'development', 'dev')).rejects.toMatchObject({ code: 'ENOENT' })
   expect(errorLog.mock.calls[0].join('\n')).toContain('(no output captured)')
 })
 
 it.each([
-  ['alpha', 'development', false],
-  ['beta', 'development', false],
-  ['alpha', 'staging', true],
-  ['beta', 'production', true],
-  ['alpha', 'production', true],
-])('keeps a valid %s / %s report quiet', async (product, environment, packaged) => {
+  ['alpha', 'development', 'dev'],
+  ['beta', 'development', 'dev'],
+  ['alpha', 'staging', 'dist'],
+  ['beta', 'production', 'build'],
+  ['alpha', 'production', 'dist'],
+])('keeps a valid %s / %s report quiet', async (product, environment, target) => {
   const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
   const infoLog = vi.spyOn(console, 'log').mockImplementation(() => {})
-  const { output, result } = await launch(JSON.stringify(report(product, environment, packaged)))
-  await expect(verifyReport(output, result, product, environment, packaged)).resolves.toBeUndefined()
+  const { output, result } = await launch(JSON.stringify(report(product, environment, target)))
+  await expect(verifyReport(output, result, product, environment, target)).resolves.toMatchObject({ product })
   expect(errorLog).not.toHaveBeenCalled()
   expect(infoLog).not.toHaveBeenCalled()
 })
