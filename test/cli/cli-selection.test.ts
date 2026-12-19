@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import type { ProductConfig } from '../../src/types.js'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import process from 'node:process'
 import { CANCEL_SYMBOL, multiselect, note, outro, select, settings } from '@clack/prompts'
@@ -739,6 +740,59 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     await expect(runCli(['-p', 'beta', '-p', 'alpha'])).rejects.toThrow('Target is required')
     expect(await readFile('release', 'utf8')).toBe('previous output')
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('checks nested reuse against the directory that replaces a cleaned link, before touching it', async () => {
+    terminal(false)
+    await mkdir('old')
+    await symlink(path.join(cwd, 'old'), 'release', 'junction')
+    await symlink(path.join(cwd, 'release'), 'alias', 'junction')
+    await writeFile('pack.mjs', `
+      import { mkdirSync, writeFileSync } from 'node:fs';
+      mkdirSync('release/sub', { recursive: true });
+      writeFileSync('release/sub/' + process.env.MATRIX_PRODUCT_KEY + '.txt', 'built');
+    `)
+    await writeFile('prepare.mjs', 'import { writeFileSync } from "node:fs"; writeFileSync("started", "yes")')
+    const shared = {
+      prepare: 'node prepare.mjs',
+      targets: { dist: 'node pack.mjs' },
+    }
+    const product = (outputDir: string, mode: 'archive' | 'move', clean: boolean): ProductConfig => ({
+      version: '1.0.0',
+      variants: {
+        desktop: {
+          project: 'shared',
+          targets: {
+            dist: {
+              outputDir,
+              artifacts: { mode, clean },
+            },
+          },
+        },
+      },
+    })
+    const alpha = product('release', 'archive', true)
+    const args = ['dist', '-p', 'alpha', '-p', 'beta']
+    const configure = (output: string, clean: boolean): Promise<void> => writeFile('matrix.config.json', JSON.stringify({
+      projects: { shared },
+      products: {
+        alpha,
+        beta: product(output, 'move', clean),
+      },
+    }))
+    for (const output of ['release/sub', 'alias/sub']) {
+      await configure(output, false)
+      await expect(runCli(args)).rejects.toThrow('beta:desktop:dist would reuse output from alpha:desktop:dist')
+      expect((await lstat('release')).isSymbolicLink()).toBe(true)
+      await expect(lstat('started')).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(lstat('artifacts')).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    await configure('release/sub', true)
+    await runCli(args)
+    const destination = 'artifacts/beta/production'
+    const [delivery] = await readdir(destination)
+    expect(await readdir(path.join(destination, delivery!))).toEqual(['beta.txt'])
+    expect(await readdir('old')).toEqual([])
   })
 
   it('packages in argument order, keeps the first artifact and never starts a third product after failure', async () => {

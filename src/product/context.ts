@@ -8,6 +8,13 @@ function applySuffix(value: string | undefined, suffix: string | undefined): str
     : `${value}${suffix}`
 }
 
+/** Display IDs may coincide across host-only contexts. Keep the first two boundaries unambiguous. */
+export function executionContextKey(product: string, variant: string, target: string): string {
+  const productKey = product.replaceAll('%', '%25').replaceAll(':', '%3A')
+  const variantKey = variant.replaceAll('%', '%25').replaceAll(':', '%3A')
+  return `${productKey}:${variantKey}:${target}`
+}
+
 /** Resolve one immutable context for preparation, host resolution and commands. */
 export function resolveExecutionContext(input: Omit<ProductContextInput, 'env'> & {
   config: Pick<MatrixConfig, 'suffixes' | 'env' | 'envSchema'>

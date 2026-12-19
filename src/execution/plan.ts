@@ -2,7 +2,7 @@ import type { CreateExecutionPlanInput, ExecutionPlan, ExecutionTask, ProjectPre
 import path from 'pathe'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
 import { resolveSchemaEnv } from '../config/env-schema.js'
-import { resolveExecutionContext } from '../product/context.js'
+import { executionContextKey, resolveExecutionContext } from '../product/context.js'
 import { currentProcessEnv, mergeEnv } from '../utils/env.js'
 import { resolveFilesystemPath } from '../utils/path.js'
 
@@ -49,7 +49,7 @@ export function projectPreparation(input: PreparationPlanInput, projectName: str
 function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], preparations: ProjectPreparation[]): ExecutionPlan {
   const contexts: Record<string, NonNullable<ExecutionPlan['contexts']>[string]> = {}
   for (const task of tasks) {
-    contexts[task.id] = Object.freeze({
+    contexts[executionContextKey(task.product, task.variant, task.target)] = Object.freeze({
       env: Object.freeze({ ...task.env }),
     })
   }
@@ -59,7 +59,7 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
   for (const product of Object.values(input.products)) {
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
-        const id = `${product.key}:${variant.id}:${targetName}`
+        const id = executionContextKey(product.key, variant.id, targetName)
         if (contexts[id])
           continue
         try {
@@ -110,13 +110,14 @@ export function createPreparationPlan(input: PreparationPlanInput): ExecutionPla
       throw new Error(`Unknown product: ${productName}`)
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
-        const id = `${product.key}:${variant.id}:${targetName}`
-        const context = plan.contexts![id]!
+        const key = executionContextKey(product.key, variant.id, targetName)
+        const context = plan.contexts![key]!
         if ('error' in context)
           throw context.error
+        const id = `${product.key}:${variant.id}:${targetName}`
         const preparation = projectPreparation(input, variant.project, { id, env: context.env })
         if (preparation)
-          preparations.set(preparation.id, preparation)
+          preparations.set(key, preparation)
       }
     }
   }
