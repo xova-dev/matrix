@@ -628,6 +628,9 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
         alpha: {
           variants,
           env: { ALPHA_ONLY: 'alpha' },
+          envSchema: {
+            ALPHA_LIMIT: { type: 'number', default: 3 },
+          },
         },
         beta: { variants },
       },
@@ -647,16 +650,18 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     const plan = JSON.parse(String(log.mock.calls[0]![0]))
     expect(plan).not.toHaveProperty('contexts')
     expect(plan).not.toHaveProperty('envSchema')
+    expect(plan).not.toHaveProperty('productSchemas')
     for (const steps of [plan.tasks, plan.preparations]) {
       expect(steps).toMatchObject([
         {
           env: { MATRIX_PRODUCT_KEY: 'beta' },
         },
         {
-          env: { MATRIX_PRODUCT_KEY: 'alpha', ALPHA_ONLY: 'shell-override' },
+          env: { MATRIX_PRODUCT_KEY: 'alpha', ALPHA_ONLY: 'shell-override', ALPHA_LIMIT: '3' },
         },
       ])
       expect(steps[0].env).not.toHaveProperty('ALPHA_ONLY')
+      expect(steps[0].env).not.toHaveProperty('ALPHA_LIMIT')
     }
     vi.mocked(multiselect).mockResolvedValueOnce(['beta', 'alpha'])
     vi.mocked(select).mockResolvedValueOnce('dev').mockResolvedValueOnce('run')

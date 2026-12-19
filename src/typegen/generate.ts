@@ -11,7 +11,9 @@ export interface GenerateMatrixTypesOptions {
   /** Verified owning Matrix project root, which may contain nested host roots. */
   typeProjectRoot?: string
   env: Record<string, unknown>
-  /** Inferred fields absent from at least one collected product/variant/context. */
+  /** Project and task used to identify conflicting shared declarations. */
+  typeSource?: string
+  /** Fields not guaranteed by every collected product/variant/context. */
   optionalEnvKeys?: string[]
   /** Raw keys potentially absent from another collected scope in this project. */
   optionalImportMetaEnvKeys?: string[]
@@ -52,9 +54,7 @@ function typeEnvProperties(options: GenerateMatrixTypesOptions, keys: string[]):
       : undefined
     return {
       key,
-      optional: field
-        ? !!field.optional && field.default === undefined
-        : !!options.optionalEnvKeys?.includes(key),
+      optional: !!options.optionalEnvKeys?.includes(key) || (!!field?.optional && field.default === undefined),
     }
   })
 }

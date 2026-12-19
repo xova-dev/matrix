@@ -70,6 +70,12 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
   write(root, 'alpha.ts', `
     import type { Product } from './shared.js'
     export const alpha = {
+      envSchema: {
+        VITE_MODE: { type: 'enum', values: ['remote', 'bundled'], default: 'remote' },
+        VITE_LIMIT: { type: 'number' },
+      },
+      env: { VITE_MODE: 'remote', VITE_LIMIT: '2', VITE_ENABLED: 'true' },
+      $env: { qa: { env: { VITE_MODE: 'bundled', VITE_LIMIT: 3 } } },
       variants: {
         web: 'web-alpha',
         shell: { project: 'desktop' },
@@ -135,6 +141,29 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
     // @ts-expect-error Parameters must enforce the same project keys.
     accept(legacy)
     const config = defineMatrixConfig({ projects, products: { alpha, explicit } })
+    const mode: 'remote' | 'bundled' = config.products.alpha.envSchema.VITE_MODE.values[0]
+    const selected: 'remote' = config.products.alpha.env.VITE_MODE
+    const override: 'bundled' = config.products.alpha.$env.qa.env.VITE_MODE
+    const root = { envSchema: { VITE_ENABLED: { type: 'boolean' } } } as const
+    defineMatrixConfig({ projects, ...root, products: { alpha } })
+    const badEnv = { ...alpha, env: { VITE_MODE: 'unknown' } } satisfies Product
+    // @ts-expect-error Split product values must use a declared enum member even without a root schema.
+    defineMatrixConfig({ projects, products: { badEnv } })
+    const badOverride = { ...alpha, $env: { qa: { env: { VITE_LIMIT: 'many' } } } } satisfies Product
+    // @ts-expect-error Product overrides are checked against that product's own declarations.
+    defineMatrixConfig({ projects, ...root, products: { badOverride } })
+    const badDefault = {
+      ...alpha,
+      envSchema: { VITE_MODE: { type: 'enum', values: ['remote', 'bundled'], default: 'unknown' } },
+    } satisfies Product
+    // @ts-expect-error Assembly checks enum defaults in split product declarations.
+    defineMatrixConfig({ projects, products: { badDefault } })
+    const duplicate = { ...alpha, ...root } satisfies Product
+    // @ts-expect-error Identical root declarations cannot be repeated on a product.
+    defineMatrixConfig({ projects, ...root, products: { duplicate } })
+    const badRoot = { ...alpha, env: { VITE_ENABLED: 'yes' } } satisfies Product
+    // @ts-expect-error A product schema does not displace root constraints.
+    defineMatrixConfig({ projects, ...root, products: { badRoot } })
     const web: 'web-alpha' = config.products.alpha.variants.web
     const desktop: 'desktop' = config.products.alpha.variants.shell.project
     const short: '42' = config.products.alpha.variants.short

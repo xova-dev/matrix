@@ -1,5 +1,5 @@
 import type { WorkerChannel } from '../execution/channel.js'
-import type { EnvMap } from '../types.js'
+import type { EnvMap, EnvSchema } from '../types.js'
 import type { GenerateMatrixTypesOptions } from './generate.js'
 import { readdir, stat } from 'node:fs/promises'
 import process from 'node:process'
@@ -11,7 +11,7 @@ import { startWorker } from '../execution/worker-process.js'
 import { ensureMatrixEnvPrefix } from '../runtime/public-env.js'
 import { withCleanup } from '../utils/errors.js'
 import { containsPath, resolveFilesystemPath } from '../utils/path.js'
-import { matrixRuntimeModuleId, matrixTypeEnvKeys, matrixTypeEnvProperties, matrixTypeOutput, renderMatrixTypes } from './generate.js'
+import { matrixRuntimeModuleId, matrixTypeEnvProperties, matrixTypeOutput, renderMatrixTypes } from './generate.js'
 
 export interface TypeHost {
   name: 'vite' | 'electron-vite' | 'nuxt'
@@ -213,12 +213,54 @@ export async function resolveHostTypes(cwd: string, env: EnvMap, request: TypePr
   }
 }
 
+/**
+ * Only public fields contribute to the shared contract. Presence and type
+ * are independent: an undeclared value is a string, an absent key is not.
+ */
+function mergeOutput(consumers: GenerateMatrixTypesOptions[]): GenerateMatrixTypesOptions {
+  const fields = new Map<string, { type: string, required: number }>()
+  const envSchema: EnvSchema = {}
+  for (const consumer of consumers) {
+    for (const { key, optional } of matrixTypeEnvProperties(consumer)) {
+      const field = consumer.envSchema?.[key]
+      const type = field?.type === 'enum'
+        ? JSON.stringify([
+            ...new Set(field.values),
+          ].sort())
+        : field?.type ?? 'string'
+      const previous = fields.get(key)
+      if (previous && previous.type !== type)
+        throw new Error(`Conflicting Matrix environment field ${key}: incompatible public types`)
+      fields.set(key, { type, required: (previous?.required ?? 0) + Number(!optional) })
+      if (field) {
+        const existing = envSchema[key]
+        // Preserve existing root enum order, canonicalize differing permutations.
+        envSchema[key] = field.type === 'enum' && existing?.type === 'enum' && JSON.stringify(existing.values) !== JSON.stringify(field.values)
+          ? {
+              ...field,
+              values: [
+                ...new Set(field.values),
+              ].sort() as [string, ...string[]],
+            }
+          : field
+      }
+    }
+  }
+  return {
+    ...consumers[0]!,
+    env: Object.fromEntries([
+      ...fields.keys(),
+    ].map(key => [key, ''])),
+    envSchema,
+    optionalEnvKeys: [...fields].filter(([, field]) => field.required !== consumers.length).map(([key]) => key),
+  }
+}
+
 /** Reject incompatible contracts instead of letting the last product or scope win. */
 export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): GenerateMatrixTypesOptions[] {
-  const merged = new Map<string, GenerateMatrixTypesOptions>()
+  const groups = new Map<string, GenerateMatrixTypesOptions[]>()
   const signatures = new Map<string, string>()
   const moduleOutputs = new Map<string, string>()
-  const requiredKeys = new Map<string, Set<string>>()
   for (const batch of batches) {
     const seen = new Set<string>()
     for (const options of batch) {
@@ -238,30 +280,18 @@ export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): Gen
       const signature = JSON.stringify([
         identity,
         ensureMatrixEnvPrefix(options.envPrefix),
-        Object.entries(options.envSchema ?? {}).sort(([a], [b]) => a.localeCompare(b)),
         !!options.strictPublicFields,
       ])
       if (signatures.has(output) && signatures.get(output) !== signature)
         throw new Error(`Conflicting Matrix type contracts at ${output}; keep scope, prefixes, and output stable across products.`)
       signatures.set(output, signature)
-      const keys = new Set(Object.keys(options.env).filter(key => !options.optionalEnvKeys?.includes(key)))
-      const required = requiredKeys.get(output)
-      requiredKeys.set(output, required
-        ? new Set([...required].filter(key => keys.has(key)))
-        : keys)
-      const previous = merged.get(output)
-      merged.set(output, {
-        ...options,
-        env: matrixTypeEnvKeys(previous?.env, options.env),
-      })
+      const group = groups.get(output)
+      if (group)
+        group.push(options)
+      else
+        groups.set(output, [options])
     }
   }
-  const options: GenerateMatrixTypesOptions[] = [
-    ...merged.entries(),
-  ].map(([output, declaration]) => ({
-    ...declaration,
-    optionalEnvKeys: Object.keys(declaration.env).filter(key => !requiredKeys.get(output)!.has(key)).sort(),
-  }))
   // ImportMetaEnv is global even when virtual MatrixConfig modules are scoped.
   // Agree on each raw key's presence across all collected scopes, without
   // widening any scope's own config fields or their parsed schema types.
@@ -275,9 +305,22 @@ export function mergePreparedTypes(batches: GenerateMatrixTypesOptions[][]): Gen
     return projectRoots.find(candidate => containsPath(candidate, root))!
   }
   const globals = new Map<string, { keys: Set<string>, required: Set<string> }>()
-  for (const declaration of options) {
+  const options: GenerateMatrixTypesOptions[] = []
+  for (const [output, consumers] of groups) {
+    let declaration: GenerateMatrixTypesOptions
+    let properties: Array<{ key: string, optional: boolean }>
+    try {
+      declaration = mergeOutput(consumers)
+      properties = matrixTypeEnvProperties(declaration)
+    }
+    catch (error) {
+      const sources = consumers.map(consumer => consumer.typeSource).filter(Boolean)
+      if (!(error instanceof Error) || !sources.length)
+        throw error
+      throw new Error(`${error.message} at ${output} (${matrixRuntimeModuleId(consumers[0]!.scope)}): ${sources.join(', ')}`, { cause: error })
+    }
+    options.push(declaration)
     const project = globalRoot(declaration)
-    const properties = matrixTypeEnvProperties(declaration)
     const keys = new Set(properties.map(property => property.key))
     const required = new Set(properties.filter(property => !property.optional).map(property => property.key))
     const previous = globals.get(project)

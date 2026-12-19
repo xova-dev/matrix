@@ -7,12 +7,17 @@ export type NodeEnvironment = 'development' | 'production' | 'test'
 /** A flat environment variable map. */
 export type EnvMap = Record<string, Scalar>
 
-/** One root-level environment contract. Defaults use the declared native type. */
+// Keep string literals under `satisfies ProductConfig` until defineMatrixConfig
+// can check enum members and string overrides against the assembled schemas.
+type ConfigString = '' | (string & Record<never, never>)
+type ConfigEnvMap = Record<string, ConfigString | number | boolean>
+
+/** One root or product environment contract. Defaults use the declared native type. */
 export type EnvField = { optional?: boolean } & (
   | { type: 'string', default?: string }
   | { type: 'number', default?: number }
   | { type: 'boolean', default?: boolean }
-  | { type: 'enum', values: readonly [string, ...string[]], default?: string }
+  | { type: 'enum', values: readonly [ConfigString, ...ConfigString[]], default?: ConfigString }
 )
 
 export type EnvSchema = Record<string, EnvField>
@@ -25,13 +30,26 @@ type EnvInput<Field extends EnvField> = Field extends { type: 'enum', values: re
 type ConstrainedEnv<Schema extends EnvSchema> = EnvMap & { [Key in keyof Schema]?: EnvInput<Schema[Key]> }
 interface ConstrainedEnvironment<Schema extends EnvSchema> { env?: ConstrainedEnv<Schema>, $env?: Record<string, { env?: ConstrainedEnv<Schema> }> }
 
-/** Apply root declarations to configuration inputs without inferring types from overrides. */
-export type MatrixConfigConstraints<Config extends MatrixConfig> = Config extends { envSchema: infer Schema extends EnvSchema }
-  ? ConstrainedEnvironment<Schema> & {
-    envSchema: { [Key in keyof Schema]: Schema[Key] extends { type: 'enum', values: readonly string[] } ? Schema[Key] & { default?: Schema[Key]['values'][number] } : Schema[Key] }
-    products: { [Key in keyof Config['products']]: ConstrainedEnvironment<Schema> }
+type EmptySchema = Record<never, never>
+// A dynamic field map has no statically known keys; runtime validation still applies.
+type DeclaredSchema<Scope> = Scope extends { envSchema: infer Schema extends EnvSchema }
+  ? string extends keyof Schema ? EmptySchema : Schema
+  : EmptySchema
+
+type ScopeConstraints<Local extends EnvSchema, Root extends EnvSchema = EmptySchema> = keyof (Local & Root) extends never
+  ? unknown
+  : ConstrainedEnvironment<Local & Root> & {
+    envSchema?: {
+      [Key in keyof Local]: Key extends keyof Root ? never
+        : Local[Key] extends { type: 'enum', values: readonly string[] } ? Local[Key] & { default?: Local[Key]['values'][number] }
+          : Local[Key]
+    }
   }
-  : unknown
+
+/** Check each scope against its own declarations and any inherited root fields. */
+export type MatrixConfigConstraints<Config extends MatrixConfig> = ScopeConstraints<DeclaredSchema<Config>> & {
+  products: { [Key in keyof Config['products']]: ScopeConstraints<DeclaredSchema<Config['products'][Key]>, DeclaredSchema<Config>> }
+}
 
 /** Configuration for a project command such as `dev`, `build`, or `preview`. */
 export interface CommandTarget {
@@ -159,8 +177,10 @@ export interface ProductConfig<
   appId?: string
   /** Release version, falling back to the selected project's package.json version. */
   version?: string
+  /** Additional environment contracts for this product. Root fields cannot be redeclared. */
+  envSchema?: EnvSchema
   /** Base environment variables for every environment. */
-  env?: EnvMap
+  env?: ConfigEnvMap
   /** Product-scoped environment overrides loaded by c12's `$env` mechanism. */
   $env?: Record<string, EnvironmentConfig>
   /** Environment-specific identity suffixes. */
@@ -172,7 +192,7 @@ export interface ProductConfig<
 /** Configuration for one named environment. */
 export interface EnvironmentConfig {
   /** Environment variables merged over the parent scope. */
-  env?: EnvMap
+  env?: ConfigEnvMap
 }
 
 /** Root Matrix configuration. */
@@ -182,7 +202,7 @@ export interface MatrixConfig extends TargetLabelConfig {
   /** Global environment-specific identity suffixes. */
   suffixes?: Record<string, SuffixConfig>
   /** Base environment variables shared by all products. */
-  env?: EnvMap
+  env?: ConfigEnvMap
   /** Global environment overrides loaded by c12's `$env` mechanism. */
   $env?: Record<string, EnvironmentConfig>
   /** Reusable projects. */
@@ -268,6 +288,8 @@ export interface ExecutionPlan {
   contexts?: Readonly<Record<string, { readonly env: Readonly<EnvMap> } | { readonly error: unknown }>>
   /** Internal contract passed to child build adapters; omitted from CLI plan JSON. */
   envSchema?: EnvSchema
+  /** Value-free adapter metadata for products extending the root schema. */
+  productSchemas?: ReadonlyMap<string, string>
   /** Environment selected for this plan. */
   envName: string
   /** Tasks in dependency-safe execution order. */

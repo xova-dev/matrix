@@ -261,6 +261,38 @@ describe('static doctor', () => {
     ])
   })
 
+  it('locates invalid overrides at their root or product field without printing values', async () => {
+    const cwd = await workspace()
+    const diagnostics = await diagnoseWorkspace(input({
+      envSchema: {
+        ROOT: { type: 'number' },
+      },
+      projects: {
+        web: {
+          targets: { build: 'must-not-run' },
+        },
+      },
+      products: {
+        alpha: {
+          variants: { web: 'web' },
+          envSchema: {
+            LIMIT: { type: 'number' },
+          },
+          env: { LIMIT: 'private-marker' },
+        },
+        beta: {
+          variants: { web: 'web' },
+          env: { ROOT: 'private-marker' },
+        },
+      },
+    }, cwd))
+    expect(diagnostics).toMatchObject([
+      { subject: 'alpha:web:build', path: 'products.alpha.envSchema.LIMIT' },
+      { subject: 'beta:web:build', path: 'envSchema.ROOT' },
+    ])
+    expect(JSON.stringify(diagnostics)).not.toContain('private-marker')
+  })
+
   it('preserves graph validation and aggregates independent failures without exposing env values', async () => {
     const cwd = await workspace()
     const raw: MatrixConfig = {

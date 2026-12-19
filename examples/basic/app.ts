@@ -6,6 +6,9 @@ export const app = {
   slug: 'matrix-app',
   appId: 'com.example.matrix',
   version: '0.1.0',
+  envSchema: {
+    VITE_API_BASE: { type: 'string' },
+  },
   env: { VITE_API_BASE: 'http://localhost:3000' },
   $env: defineMatrixEnv({
     qa: { VITE_API_BASE: 'https://qa-api.example.com' },

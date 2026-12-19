@@ -343,6 +343,13 @@ unchanged declarations, host-native env access, and identical Matrix runtime
 fields with and without inlining. A separate configuration-resolution test covers
 added aliases of prepared fields, invalid or missing schema values, schema drift
 and reserved declarations without repeating these rejections per inline mode.
+Product schema type cases cover inline and split `satisfies ProductConfig`
+configurations, enum defaults, value overrides and root-key redeclarations.
+Real Vite cases switch products and run direct `dist` in both orders, comparing
+shared declarations and checking each product’s runtime values independently.
+They also cover numeric normalization in unselected host configs, a schema-free
+consumer building without a sibling's required value, and `dist` preparation
+with shared, unrelated and empty product schemas.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
 `typegen/shared-contract.test.ts` covers shared-contract lifecycle, dev/build
 contexts, contention, and active-product runtime isolation, including a real Vite
@@ -417,6 +424,9 @@ failure preservation, cross-process ownership through target completion, and
 rejection of overlapping continuous contexts. Regressions cover completed-service
 directory release, draining surviving POSIX descendants before dependent preparation,
 unrelated invalid roots in native custom/build targets with default host discovery,
+unchanged `dist` exit status and single preparation/target execution when an
+unrelated product adds a schema alongside a referenced dangling root or a
+host config generated only at build time,
 explicit prepare/build/dev with `typegen: false` and an unrelated dangling root
 (ordered arrays, selected-product A → B → A contexts, no type publication,
 and preparation failure stopping subsequent steps and contexts),
