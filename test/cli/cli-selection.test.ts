@@ -742,23 +742,23 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('checks nested reuse against the directory that replaces a cleaned link, before touching it', async () => {
+  async function packagePair(source: string, firstMode: 'archive' | 'move', output: string, cleanSecond: boolean): Promise<void> {
     terminal(false)
-    await mkdir('old')
-    await symlink(path.join(cwd, 'old'), 'release', 'junction')
-    await symlink(path.join(cwd, 'release'), 'alias', 'junction')
     await writeFile('pack.mjs', `
       import { mkdirSync, writeFileSync } from 'node:fs';
-      mkdirSync('release/sub', { recursive: true });
-      writeFileSync('release/sub/' + process.env.MATRIX_PRODUCT_KEY + '.txt', 'built');
+      const key = process.env.MATRIX_PRODUCT_KEY;
+      const dir = process.env.FIXTURE_OUTPUT;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(dir + '/' + key + '.txt', key);
     `)
     await writeFile('prepare.mjs', 'import { writeFileSync } from "node:fs"; writeFileSync("started", "yes")')
     const shared = {
       prepare: 'node prepare.mjs',
       targets: { dist: 'node pack.mjs' },
     }
-    const product = (outputDir: string, mode: 'archive' | 'move', clean: boolean): ProductConfig => ({
+    const product = (outputDir: string, mode: 'archive' | 'move', clean: boolean, dir: string): ProductConfig => ({
       version: '1.0.0',
+      env: { FIXTURE_OUTPUT: dir },
       variants: {
         desktop: {
           project: 'shared',
@@ -771,28 +771,94 @@ describe('cli selection and execution plans', { timeout: processTestTimeout }, (
         },
       },
     })
-    const alpha = product('release', 'archive', true)
-    const args = ['dist', '-p', 'alpha', '-p', 'beta']
-    const configure = (output: string, clean: boolean): Promise<void> => writeFile('matrix.config.json', JSON.stringify({
+    await writeFile('matrix.config.json', JSON.stringify({
       projects: { shared },
       products: {
-        alpha,
-        beta: product(output, 'move', clean),
+        alpha: product(source, firstMode, true, `${source}/sub`),
+        beta: product(output, 'move', cleanSecond, output),
       },
     }))
+    await runCli([
+      'dist',
+      '-p',
+      'alpha',
+      '-p',
+      'beta',
+    ])
+  }
+
+  async function expectNoPackaging(): Promise<void> {
+    await expect(lstat('started')).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat('artifacts')).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+
+  async function delivery(product: string): Promise<string> {
+    const destination = `artifacts/${product}/production`
+    const entries = await readdir(destination)
+    expect(entries).toHaveLength(1)
+    return path.join(destination, entries[0]!)
+  }
+
+  async function expectBetaOnly(): Promise<void> {
+    const directory = await delivery('beta')
+    expect(await readdir(directory)).toEqual(['beta.txt'])
+    expect(await readFile(path.join(directory, 'beta.txt'), 'utf8')).toBe('beta')
+  }
+
+  it('checks nested reuse against the directory that replaces a cleaned link, before touching it', async () => {
+    await mkdir('old')
+    await symlink(path.join(cwd, 'old'), 'release', 'junction')
+    await symlink(path.join(cwd, 'release'), 'alias', 'junction')
     for (const output of ['release/sub', 'alias/sub']) {
-      await configure(output, false)
-      await expect(runCli(args)).rejects.toThrow('beta:desktop:dist would reuse output from alpha:desktop:dist')
+      await expect(packagePair('release', 'archive', output, false)).rejects.toThrow('beta:desktop:dist would reuse output from alpha:desktop:dist')
       expect((await lstat('release')).isSymbolicLink()).toBe(true)
-      await expect(lstat('started')).rejects.toMatchObject({ code: 'ENOENT' })
-      await expect(lstat('artifacts')).rejects.toMatchObject({ code: 'ENOENT' })
+      await expectNoPackaging()
     }
-    await configure('release/sub', true)
-    await runCli(args)
-    const destination = 'artifacts/beta/production'
-    const [delivery] = await readdir(destination)
-    expect(await readdir(path.join(destination, delivery!))).toEqual(['beta.txt'])
+    await packagePair('release', 'archive', 'release/sub', true)
+    await expectBetaOnly()
     expect(await readdir('old')).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')('follows a link before applying .. in another link target', async () => {
+    await mkdir('other/nested', { recursive: true })
+    await mkdir('other/release')
+    await writeFile('other/release/keep', 'original')
+    await symlink('other/nested', 'jump')
+    await symlink('jump/../release', 'alias')
+    await expect(packagePair('other/release', 'archive', 'alias/sub', false)).rejects.toThrow('beta:desktop:dist would reuse output from alpha:desktop:dist')
+    await expectNoPackaging()
+    expect(await readFile('other/release/keep', 'utf8')).toBe('original')
+
+    await packagePair('other/release', 'archive', 'alias/sub', true)
+    const archive = await readFile(await delivery('alpha'))
+    expect(archive.includes('sub/alpha.txt')).toBe(true)
+    expect(archive.includes('beta.txt')).toBe(false)
+    await expectBetaOnly()
+  })
+
+  it('rejects a link whose target would have to be recreated by an earlier command', async () => {
+    await mkdir('release/sub', { recursive: true })
+    await writeFile('release/sub/keep', 'original')
+    await symlink(path.join(cwd, 'release/sub'), 'alias', 'junction')
+    await expect(packagePair('release', 'archive', 'alias/output', true)).rejects.toThrow(/Cannot verify symlink .*alias .*after cleaning .*release/)
+    await expectNoPackaging()
+    expect(await readFile('release/sub/keep', 'utf8')).toBe('original')
+  })
+
+  it('rejects a link left dangling by a move but allows rebuilding the real directory', async () => {
+    await mkdir('release')
+    await writeFile('release/keep', 'original')
+    await symlink(path.join(cwd, 'release'), 'alias', 'junction')
+    await expect(packagePair('release', 'move', 'alias/sub', false)).rejects.toThrow(/dangling symlink .*alias after moving .*release/)
+    await expectNoPackaging()
+    expect(await readFile('release/keep', 'utf8')).toBe('original')
+
+    await packagePair('release', 'move', 'release', false)
+    const alpha = await delivery('alpha')
+    expect(await readdir(alpha)).toEqual(['sub'])
+    expect(await readdir(path.join(alpha, 'sub'))).toEqual(['alpha.txt'])
+    expect(await readFile(path.join(alpha, 'sub/alpha.txt'), 'utf8')).toBe('alpha')
+    await expectBetaOnly()
   })
 
   it('packages in argument order, keeps the first artifact and never starts a third product after failure', async () => {

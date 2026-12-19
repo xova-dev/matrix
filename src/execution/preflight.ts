@@ -1,34 +1,71 @@
 import type { ExecutionPlan, ExecutionTask } from '../types.js'
 import { lstat, readlink } from 'node:fs/promises'
+import nativePath from 'node:path'
 import path from 'pathe'
 import { assertSafeOutputDirectory } from '../utils/output.js'
-import { containsPath, resolveFilesystemPath, resolveFuturePath } from '../utils/path.js'
+import { containsPath, resolveFuturePath } from '../utils/path.js'
 
 function overlaps(left: string, right: string): boolean {
   return containsPath(left, right) || containsPath(right, left)
 }
 
-// A clean or move removes the directory entry and every link below it. Follow
-// aliases only up to that boundary; the rest will be created by this run.
-async function stagingPath(filename: string, removed: Set<string>): Promise<string> {
-  const physical = await resolveFuturePath(filename)
-  if (!removed.size || physical === filename)
+interface StagingChange {
+  directory: string
+  moved: boolean
+}
+
+function latestChange(changes: StagingChange[], entry: string): StagingChange | undefined {
+  for (let i = changes.length - 1; i >= 0; i--) {
+    const change = changes[i]!
+    if (containsPath(change.directory, entry))
+      return change
+  }
+}
+
+async function stagingPath(filename: string, changes: StagingChange[], existing?: string): Promise<string> {
+  const physical = existing ?? await resolveFuturePath(filename)
+  if (!changes.length || physical === filename)
     return physical
 
-  let parent = path.parse(filename).root
-  const parts = filename.slice(parent.length).split('/')
-  for (const [index, part] of parts.entries()) {
-    const entry = path.join(parent, part)
-    if (removed.has(entry))
-      return path.join(entry, ...parts.slice(index + 1))
-    const resolved = await resolveFuturePath(entry)
-    if (resolved !== entry && (await lstat(entry)).isSymbolicLink()) {
-      const target = resolveFilesystemPath(parent, await readlink(entry), ...parts.slice(index + 1))
-      return stagingPath(target, removed)
+  // A link target must exist when traversed, unlike an output the command can
+  // create. Resolve each hop before consuming '..' in the raw readlink text.
+  async function walk(parent: string, value: string, link?: string): Promise<string> {
+    const root = nativePath.parse(value).root
+    if (root)
+      parent = path.normalize(root)
+    const parts = value.slice(root.length).split(nativePath.sep === '/'
+      ? '/'
+      : /[/\\]/)
+    for (const [index, part] of parts.entries()) {
+      if (!part || part === '.')
+        continue
+      if (part === '..') {
+        parent = path.dirname(parent)
+        continue
+      }
+      const entry = path.join(parent, part)
+      const change = latestChange(changes, entry)
+      if (change) {
+        const { directory, moved } = change
+        // A previous clean or move discarded all links below this boundary.
+        if (!link)
+          return path.join(entry, ...parts.slice(index + 1))
+        if (moved)
+          throw new Error(`Cannot use ${filename}: dangling symlink ${link} after moving ${directory}`)
+        if (!containsPath(entry, directory))
+          throw new Error(`Cannot verify symlink ${link} to ${entry} after cleaning ${directory}`)
+        parent = directory
+        continue
+      }
+      const resolved = await resolveFuturePath(entry)
+      parent = resolved !== entry && (await lstat(entry)).isSymbolicLink()
+        ? await walk(parent, await readlink(entry), entry)
+        : resolved
     }
-    parent = resolved
+    return parent
   }
-  return physical
+
+  return walk('', filename)
 }
 
 /** Check the selected graph before any product can clean, prepare or publish. */
@@ -67,14 +104,14 @@ export async function validateBatchExecution(plan: ExecutionPlan): Promise<void>
   // Archive and ordinary commands leave output in place. A clean or a move
   // removes that ownership, so later products can safely reuse the directory.
   const retained = new Map<ExecutionTask, string>()
-  const removed = new Set<string>()
+  const changes: StagingChange[] = []
   for (const task of plan.tasks) {
     const { artifacts } = task
-    const physical = await stagingPath(task.outputDir, removed)
+    const physical = await stagingPath(task.outputDir, changes)
     const removesSource = artifacts && (artifacts.clean || artifacts.mode !== 'archive')
     // rm and rename act on the final directory entry, not its link target.
     const source = removesSource
-      ? path.join(await stagingPath(path.dirname(task.outputDir), removed), path.basename(task.outputDir))
+      ? path.join(await stagingPath(path.dirname(task.outputDir), changes), path.basename(task.outputDir))
       : physical
     for (const [product, delivery] of deliveries) {
       if (overlaps(task.outputDir, delivery.directory) || overlaps(physical, delivery.physical)
@@ -96,7 +133,13 @@ export async function validateBatchExecution(plan: ExecutionPlan): Promise<void>
       }
       if (!artifacts.clean && (!containsPath(source, physical) || !containsPath(physical, source)))
         throw new Error(`${task.id} cannot move a symlink as an artifact; enable artifacts.clean or use a real output directory`)
-      removed.add(source)
+      changes.push({ directory: source, moved: artifacts.mode !== 'archive' })
+      // A link may pass through a removed directory even if its final target
+      // lies outside it, e.g. a link to "staging/../artifacts".
+      for (const delivery of deliveries.values()) {
+        if (delivery.directory !== delivery.physical && await stagingPath(delivery.directory, changes, delivery.physical) !== delivery.physical)
+          throw new Error(`Cannot verify artifact destination ${delivery.directory} after ${task.id}`)
+      }
     }
     if (artifacts) {
       for (const [owner, output] of retained) {

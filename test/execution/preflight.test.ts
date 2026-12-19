@@ -1,5 +1,6 @@
 import type { CommandTarget, ExecutionPlan } from '../../src/types.js'
 import { mkdir, readdir, symlink } from 'node:fs/promises'
+import process from 'node:process'
 import path from 'pathe'
 import { describe, expect, it } from 'vitest'
 import { normalizeMatrixConfig } from '../../src/config/index.js'
@@ -107,6 +108,18 @@ describe('multi-product dist preflight', () => {
       alpha: { artifacts: {} },
     })
     await expect(validateBatchExecution(plan)).rejects.toThrow('beta:desktop:dist cannot move a symlink')
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects a delivery link traversing a moved directory before ..', async () => {
+    const cwd = await temporaryDirectory('matrix-batch-')
+    await mkdir(path.join(cwd, 'release'))
+    await mkdir(path.join(cwd, 'delivered'))
+    await symlink('release/../delivered', path.join(cwd, 'artifacts'))
+    const plan = batch(cwd, {
+      alpha: { artifacts: {} },
+      beta: { outputDir: 'different' },
+    })
+    await expect(validateBatchExecution(plan)).rejects.toThrow(/dangling symlink .*artifacts after moving .*release/)
   })
 
   it('rejects a source containing its own future delivery directory', async () => {
