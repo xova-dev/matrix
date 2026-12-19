@@ -1,5 +1,6 @@
 import type { loadMatrixConfig } from '../config/index.js'
 import type { PreparedTypeContract } from '../typegen/coordination.js'
+import type { TypeHost } from '../typegen/prepare.js'
 import type { TypeBatch } from '../typegen/project.js'
 import type { ExecutionPlan, ExecutionTask, ProjectPreparation } from '../types.js'
 import type { ExecutionSession } from './session.js'
@@ -59,15 +60,15 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
       }
       else {
         // Discovery must follow input preparation, including generated host configs.
-        // Only expand a selected automatic owner if it really has a supported host.
+        const discoverHost = (name: string): Promise<TypeHost | undefined> => {
+          const project = loaded.projects[name]!
+          return findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
+        }
         if (task) {
           await activate(selectedPreparation)
-          const project = loaded.projects[task.project]!
-          if (!await findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)) {
+          if (task.target !== 'dist' && !await discoverHost(task.project))
             return
-          }
         }
-        // Unrelated roots are relevant only once host collection is required.
         if (affected.size) {
           for (const [name, project] of Object.entries(loaded.projects)) {
             if (project.typegen !== false && !roots.has(name))
@@ -85,6 +86,14 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
               expanded = true
             }
           }
+        }
+        // A dist command can start a host directly, even when only a sibling
+        // sharing this physical type owner declares additional fields.
+        if (task?.target === 'dist') {
+          const extendsSchema = Object.values(loaded.products).some(product => plan.productSchemas?.has(product.key)
+            && Object.values(product.variants).some(variant => affected.has(variant.project)))
+          if (!extendsSchema || !await discoverHost(task.project))
+            return
         }
         // Native projects still have a preparation lifecycle, but never join type ownership.
         const visited = new Set([
@@ -128,7 +137,7 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                     await activate(projectPreparation(planInput, projectName, { id, env }))
                   if (project.typegen === false)
                     continue
-                  const host = await findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
+                  const host = await discoverHost(projectName)
                   const generic = [
                     {
                       cwd: root,

@@ -347,6 +347,9 @@ Product schema type cases cover inline and split `satisfies ProductConfig`
 configurations, enum defaults, value overrides and root-key redeclarations.
 Real Vite cases switch products and run direct `dist` in both orders, comparing
 shared declarations and checking each product’s runtime values independently.
+They also cover numeric normalization in unselected host configs, a schema-free
+consumer building without a sibling's required value, and `dist` preparation
+with shared, unrelated and empty product schemas.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
 `typegen/shared-contract.test.ts` covers shared-contract lifecycle, dev/build
 contexts, contention, and active-product runtime isolation, including a real Vite

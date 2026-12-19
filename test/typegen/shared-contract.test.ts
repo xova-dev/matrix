@@ -317,6 +317,114 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     }
   })
 
+  it.each(['root', 'product'])('normalizes valid %s numbers in every shared host context', async (scope) => {
+    const cwd = await workspace()
+    vi.stubEnv('APP_LIMIT', undefined)
+    vi.stubEnv('APP_EXTRA', undefined)
+    await mkdir('extra')
+    await writeFile('extra/.env', 'APP_EXTRA=present')
+    await writeFile('vite.config.mjs', `
+      import matrix from ${JSON.stringify(plugin)}
+      export default {
+        envDir: process.env.APP_LIMIT === '10' ? 'extra' : 'empty',
+        plugins: [matrix({ scope: 'web', envPrefix: 'APP_' })],
+      }
+    `)
+    const schema = {
+      APP_LIMIT: { type: 'number' },
+    }
+    await writeFile('matrix.config.mjs', `export default ${JSON.stringify({
+      envSchema: scope === 'root'
+        ? schema
+        : undefined,
+      projects: {
+        web: {
+          targets: { build: 'unused' },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: scope === 'product'
+            ? schema
+            : undefined,
+          env: { APP_LIMIT: '1e1' },
+          variants: { web: 'web' },
+        },
+        beta: {
+          variants: { web: 'web' },
+        },
+      },
+    })}`)
+    await runCli(['prepare', 'alpha', '-e', 'production'])
+    const prepared = await declaration(cwd)
+    expect(prepared).toContain('readonly extra?: string')
+    await runCli(['prepare', 'beta', '-e', 'production'])
+    expect(await declaration(cwd)).toBe(prepared)
+  })
+
+  it.each(['unrelated', 'empty'])('skips extra dist preparation for an %s product schema', async (scenario) => {
+    await workspace()
+    await mkdir('other')
+    await mkdir('web')
+    await writeFile('web/vite.config.mjs', 'throw new Error("dist must not load this host")')
+    await writeFile('web/prepare.mjs', `import { appendFileSync } from 'node:fs'; appendFileSync('trace', process.env.MATRIX_TARGET + ';')`)
+    await writeFile('matrix.config.mjs', `export default ${JSON.stringify({
+      projects: {
+        web: {
+          root: 'web',
+          prepare: 'node prepare.mjs',
+          targets: { dist: 'node -v' },
+        },
+        other: {
+          root: 'other',
+          targets: { dist: 'unused' },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: scenario === 'empty'
+            ? {}
+            : {
+                APP_LIMIT: { type: 'number' },
+              },
+          variants: {
+            web: scenario === 'empty'
+              ? 'web'
+              : 'other',
+          },
+        },
+        beta: {
+          variants: { web: 'web' },
+        },
+      },
+    })}`)
+    await runCli(['dist', 'beta'])
+    expect(await readFile('web/trace', 'utf8')).toBe('dist;')
+  })
+
+  it.each(['web', 'alias'])('builds Beta without Alpha’s required field and keeps shared types on direct dist (%s)', async (owner) => {
+    const cwd = await workspace()
+    vi.stubEnv('APP_LIMIT', undefined)
+    await writeFile('matrix.config.mjs', `export default {
+      projects: {
+        web: { targets: { build: 'node build.mjs', dist: 'node build.mjs' } },
+        alias: { root: '.', targets: { build: 'node build.mjs' } },
+      },
+      products: {
+        alpha: { envSchema: { APP_LIMIT: { type: 'number' } }, variants: { web: '${owner}' } },
+        beta: { variants: { web: 'web' } },
+      },
+    }`)
+    await runCli(['build', 'beta'])
+    expect(await runtime(cwd, 'beta')).toEqual({ product: 'beta', web: {} })
+    const prepared = await declaration(cwd)
+    expect(prepared).toContain('readonly limit?: number')
+    await rm('dist-beta', { recursive: true })
+    await runCli(['dist', 'beta'])
+    expect(await runtime(cwd, 'beta')).toEqual({ product: 'beta', web: {} })
+    expect(await declaration(cwd)).toBe(prepared)
+  })
+
   it('validates a bad product override only when that product is selected', async () => {
     const cwd = await productSchemaWorkspace({ APP_QUOTA: 'invalid-quota' })
     await runCli(['dist', 'alpha'])

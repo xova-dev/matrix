@@ -2,6 +2,7 @@ import type { CreateExecutionPlanInput, ExecutionPlan, ExecutionTask, ProjectPre
 import path from 'pathe'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
 import { productEnvSchema, resolveSchemaEnv, serializeEnvSchema } from '../config/env-schema.js'
+import { InvalidEnvValueError } from '../config/schema.js'
 import { executionContextKey, resolveExecutionContext } from '../product/context.js'
 import { currentProcessEnv, mergeEnv } from '../utils/env.js'
 import { resolveFilesystemPath } from '../utils/path.js'
@@ -65,7 +66,7 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
   // Defer failures so an unused project cannot prevent a native target running.
   for (const product of Object.values(input.products)) {
     const schema = productEnvSchema(input.config.envSchema, product.envSchema)
-    if (product.envSchema)
+    if (product.envSchema && Object.keys(product.envSchema).length)
       productSchemas.set(product.key, serializeEnvSchema(schema))
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
@@ -277,6 +278,11 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     catch (error) {
       if (error instanceof ExecutionPlanError)
         throw error
+      if (error instanceof InvalidEnvValueError) {
+        context.path = input.config.envSchema && Object.hasOwn(input.config.envSchema, error.key)
+          ? `envSchema.${error.key}`
+          : `products.${productName}.envSchema.${error.key}`
+      }
       throw new ExecutionPlanError(error, context)
     }
   }

@@ -28,12 +28,8 @@ export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema, validate = tru
     const value = Object.hasOwn(env, key)
       ? env[key]
       : field.default
-    // Unselected hosts contribute declarations, not runnable snapshots.
-    if (value !== undefined) {
-      result[key] = String(validate
-        ? parseEnvValue(key, field, value)
-        : value)
-    }
+    if (value !== undefined)
+      result[key] = String(parseEnvValue(key, field, value, validate))
   }
   return result
 }

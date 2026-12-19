@@ -1,8 +1,17 @@
 import type { EnvField, EnvSchema, Scalar } from '../types.js'
 import * as v from 'valibot'
 
+export class InvalidEnvValueError extends Error {
+  readonly key: string
+
+  constructor(key: string, field: EnvField) {
+    super(`Invalid environment field ${key}: expected ${field.type}`)
+    this.key = key
+  }
+}
+
 /** Parse a value without including it (or enum choices) in diagnostic messages. */
-export function parseEnvValue(key: string, field: EnvField, value: unknown): Scalar {
+export function parseEnvValue(key: string, field: EnvField, value: unknown, validate = true): Scalar {
   if (field.type === 'string' && typeof value === 'string')
     return value
   if (field.type === 'enum' && typeof value === 'string' && field.values.includes(value))
@@ -19,7 +28,10 @@ export function parseEnvValue(key: string, field: EnvField, value: unknown): Sca
     if (typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) && value === value.trim() && Number.isFinite(Number(value)))
       return Number(value)
   }
-  throw new Error(`Invalid environment field ${key}: expected ${field.type}`)
+  // An unselected consumer still needs the same normalization for valid inputs.
+  if (!validate)
+    return String(value)
+  throw new InvalidEnvValueError(key, field)
 }
 
 /** Kept dependency-free apart from types so the isolated config worker can load this module. */
