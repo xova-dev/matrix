@@ -71,6 +71,54 @@ describe('matrix plan', () => {
     expect(products.classroom?.name).toBe('classroom')
   })
 
+  it('exposes each task snapshot by its original ID even when another key looks percent-encoded', () => {
+    const variants = { desktop: 'shared' }
+    const normalized = normalizeMatrixConfig({
+      projects: {
+        shared: {
+          targets: { build: 'build', dist: 'package' },
+        },
+      },
+      products: {
+        'a:b': {
+          variants,
+          env: { OWNER: 'colon' },
+        },
+        'a%3Ab': {
+          variants,
+          env: { OWNER: 'percent' },
+        },
+      },
+    })
+    for (const productNames of [
+      ['a:b'],
+      ['a%3Ab'],
+      ['a:b', 'a%3Ab'],
+    ]) {
+      for (const target of ['build', 'dist']) {
+        const plan = createExecutionPlan({
+          ...normalized,
+          cwd: process.cwd(),
+          envName: 'production',
+          externalEnv: {},
+          target,
+          productNames,
+        })
+        expect(plan.tasks.map(task => task.id)).toEqual(productNames.map(key => `${key}:desktop:${target}`))
+        for (const task of plan.tasks) {
+          expect(plan.contexts![task.id]).toMatchObject({
+            env: {
+              MATRIX_PRODUCT_KEY: task.product,
+              OWNER: task.product === 'a:b'
+                ? 'colon'
+                : 'percent',
+            },
+          })
+        }
+      }
+    }
+  })
+
   it('scopes dependencies to the selected target and applies target overrides deeply', () => {
     const { config, products } = normalizeMatrixConfig({
       projects: {

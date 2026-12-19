@@ -8,6 +8,13 @@ function applySuffix(value: string | undefined, suffix: string | undefined): str
     : `${value}${suffix}`
 }
 
+/** Ambiguous host tuples need a separate key: every public task ID contains literal colons. */
+export function executionContextKey(product: string, variant: string, target: string): string {
+  return product.includes(':') || variant.includes(':')
+    ? encodeURIComponent(JSON.stringify([product, variant, target]))
+    : `${product}:${variant}:${target}`
+}
+
 /** Resolve one immutable context for preparation, host resolution and commands. */
 export function resolveExecutionContext(input: Omit<ProductContextInput, 'env'> & {
   config: Pick<MatrixConfig, 'suffixes' | 'env' | 'envSchema'>

@@ -16,12 +16,18 @@ const metadata = {
 if (Object.values(metadata).some(value => !value))
   throw new Error('Run this build through Matrix with a selected product')
 const staging = resolve('dist/app')
+const icon = `icons/${metadata.product}.png`
 await rm(resolve('dist'), { recursive: true, force: true })
-await buildElectron()
 await mkdir(staging, { recursive: true })
+await cp(icon, path.join(staging, icon))
+await buildElectron()
 await cp(resolve(process.env.WEB_DIST_DIR), path.join(staging, 'web'), { recursive: true })
 await cp('dist/main', path.join(staging, 'main'), { recursive: true })
 await cp('dist/preload', path.join(staging, 'preload'), { recursive: true })
+if (process.env.EXAMPLE_RUN_DIR) {
+  const { verifyProductionModules } = await import('../../acceptance/verify-report.mjs')
+  await verifyProductionModules(staging)
+}
 const base = JSON.parse(await readFile('package.json', 'utf8'))
 await writeFile(path.join(staging, 'package.json'), JSON.stringify({
   ...base,
@@ -35,6 +41,7 @@ await build({
   config: {
     appId: metadata.appId,
     productName: metadata.name,
+    icon: resolve(icon),
     executableName: `matrix-${metadata.product}`,
     electronVersion: require('electron/package.json').version,
     directories: {
@@ -45,6 +52,6 @@ await build({
     asar: true,
     npmRebuild: false,
     mac: { identity: null },
-    win: { signAndEditExecutable: false },
+    win: { signExecutable: false },
   },
 })

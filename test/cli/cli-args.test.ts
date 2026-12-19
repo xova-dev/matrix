@@ -13,7 +13,7 @@ describe('cli argument parsing', () => {
     ]))
       .toEqual({
         command: 'build',
-        product: 'app',
+        products: ['app'],
         variants: ['web', 'desktop'],
         env: 'staging',
       })
@@ -21,7 +21,7 @@ describe('cli argument parsing', () => {
 
   it('normalizes long and short named selections, including incomplete commands', () => {
     const expected = {
-      product: 'app',
+      products: ['app'],
       target: 'preview',
       env: 'staging',
       variants: [],
@@ -42,7 +42,10 @@ describe('cli argument parsing', () => {
       '-e',
       'staging',
     ])).toEqual(expected)
-    expect(parseArgs(['-p', 'app'])).toEqual({ product: 'app', variants: [] })
+    expect(parseArgs(['-p', 'app'])).toEqual({
+      products: ['app'],
+      variants: [],
+    })
   })
 
   it('supports equals syntax and merges repeatable variants without duplicates', () => {
@@ -57,7 +60,7 @@ describe('cli argument parsing', () => {
     ]))
       .toEqual({
         command: 'plan',
-        product: 'app',
+        products: ['app'],
         target: 'build',
         env: 'qa',
         variants: ['web', 'desktop'],
@@ -72,7 +75,7 @@ describe('cli argument parsing', () => {
     ]))
       .toEqual({
         command: 'plan',
-        product: 'app',
+        products: ['app'],
         target: 'build',
         env: 'qa',
         variants: ['desktop'],
@@ -105,7 +108,6 @@ describe('cli argument parsing', () => {
 
   it('rejects duplicate selections across aliases and positional products', () => {
     for (const [short, long] of [
-      ['-p', '--product'],
       ['-t', '--target'],
       ['-e', '--env'],
     ]) {
@@ -113,6 +115,19 @@ describe('cli argument parsing', () => {
       expect(() => parseArgs([`${long!}=first`, `${short!}=second`])).toThrow('Duplicate option')
     }
     expect(() => parseArgs(['dev', 'app', '-p', 'other'])).toThrow('Product was provided more than once')
+  })
+
+  it('keeps each product key whole and in argument order across aliases', () => {
+    expect(parseArgs([
+      'plan',
+      '-p=beta',
+      '--product=a,b',
+      '-p',
+      'alpha',
+    ]).products).toEqual(['beta', 'a,b', 'alpha'])
+    expect(() => parseArgs(['dist', '-p', 'beta', '--product=beta'])).toThrow('Duplicate product: beta')
+    expect(() => parseArgs(['plan', '-p', 'beta', '--product='])).toThrow()
+    expect(() => validateCliArgs(parseArgs(['prepare', '-p', 'beta', '-p', 'alpha']))).toThrow('prepare only accepts')
   })
 
   it('rejects empty entries in a variant list', () => {

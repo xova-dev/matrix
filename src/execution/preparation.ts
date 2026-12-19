@@ -5,6 +5,7 @@ import type { ExecutionPlan, ExecutionTask, ProjectPreparation } from '../types.
 import type { ExecutionSession } from './session.js'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
 import { MATRIX_ENV_SCHEMA_KEY, readEnvSchema, serializeEnvSchema } from '../config/env-schema.js'
+import { executionContextKey } from '../product/context.js'
 import { MATRIX_TYPE_CONTRACT_KEY, preparedTypeDeclaration } from '../typegen/coordination.js'
 import { matrixTypeEnvKeys } from '../typegen/generate.js'
 import { findTypeHost, resolveHostTypes } from '../typegen/prepare.js'
@@ -108,7 +109,7 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                 const id = `${product.key}:${variant.id}:${targetName}`
                 try {
                   signal.throwIfAborted()
-                  const context = plan.contexts?.[id]
+                  const context = plan.contexts?.[executionContextKey(product.key, variant.id, targetName)]
                   if (!context)
                     throw new Error(`Missing planned execution context: ${id}`)
                   if ('error' in context)

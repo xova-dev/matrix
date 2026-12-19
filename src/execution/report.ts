@@ -13,9 +13,15 @@ export interface FailureContext {
 type Outcome = 'not run' | 'running' | 'completed' | 'failed' | 'cancelled' | 'stopped'
 
 interface ReportEntry {
-  id: string
   continuous: boolean
   outcome: Outcome
+}
+
+class ReportGroup {
+  readonly entries = new Map<string, ReportEntry>()
+  readonly artifacts = new Map<string, 'delivered' | 'pruned'>()
+  lastTask?: string
+  outcome: Outcome = 'not run'
 }
 
 /** Internal execution diagnostics; never added to the serialized plan. */
@@ -28,20 +34,32 @@ export class ExecutionFailure extends Error {
 /** One invocation, including cleanup and explicit prepare's type generation. */
 export class ExecutionReport {
   private readonly startedAt = performance.now()
-  private readonly entries = new Map<string, ReportEntry>()
+  private readonly products = new Map<string, ReportGroup>()
+  private current: ReportGroup
   private readonly failures: string[] = []
-  private readonly artifacts = new Set<string>()
   private printed = false
   private signal: false | 'SIGINT' | 'SIGTERM' = false
 
   constructor(plan: ExecutionPlan) {
-    const units = [
-      ...plan.preparations ?? [],
-      ...plan.tasks,
-    ]
-    for (const unit of units) {
-      this.entries.set(unit.id, { id: unit.id, continuous: 'continuous' in unit && unit.continuous, outcome: 'not run' })
+    const owners = plan.preparations && new Map<string, ReportGroup>()
+    for (const task of plan.tasks) {
+      let group = this.products.get(task.product)
+      if (!group) {
+        group = new ReportGroup()
+        this.products.set(task.product, group)
+      }
+      group.lastTask = task.id
+      owners?.set(task.id, group)
     }
+    this.current = this.products.values().next().value ?? new ReportGroup()
+    for (const step of plan.preparations ?? []) {
+      const group = step.beforeTask
+        ? owners!.get(step.beforeTask)!
+        : this.current
+      group.entries.set(step.id, { continuous: false, outcome: 'not run' })
+    }
+    for (const task of plan.tasks)
+      this.products.get(task.product)!.entries.set(task.id, { continuous: task.continuous, outcome: 'not run' })
   }
 
   private singleLine(message: string): string {
@@ -49,30 +67,42 @@ export class ExecutionReport {
     return message.replace(/\p{Cc}/gu, ' ')
   }
 
+  // Shared preparation may visit another product's context on behalf of this task.
+  beginTask(product: string): void {
+    this.current = this.products.get(product)!
+    this.current.outcome = 'running'
+  }
+
   start(id: string): void {
-    const entry = this.entries.get(id) ?? { id, continuous: false, outcome: 'not run' }
+    const entry = this.current.entries.get(id) ?? { continuous: false, outcome: 'not run' }
     entry.outcome = 'running'
-    this.entries.set(id, entry)
+    this.current.entries.set(id, entry)
   }
 
   complete(id: string): void {
-    const entry = this.entries.get(id)
-    if (entry && entry.outcome === 'running')
+    const entry = this.current.entries.get(id)
+    if (entry && entry.outcome === 'running') {
       entry.outcome = entry.continuous ? 'stopped' : 'completed'
+      if (id === this.current.lastTask)
+        this.current.outcome = entry.outcome
+    }
   }
 
   cancel(signal: 'SIGINT' | 'SIGTERM'): void {
     this.signal = signal
   }
 
-  artifact(path: string): void {
-    this.artifacts.add(path)
+  readonly artifact = (path: string, status: 'delivered' | 'pruned' = 'delivered'): void => {
+    if (status === 'delivered' || this.current.artifacts.has(path))
+      this.current.artifacts.set(path, status)
   }
 
   fail(context: FailureContext, error: unknown): ExecutionFailure {
     if (error instanceof ExecutionFailure)
       return error
-    const entry = this.entries.get(context.id)
+    if (this.current.outcome === 'running' && context.phase !== 'cleanup')
+      this.current.outcome = 'failed'
+    const entry = this.current.entries.get(context.id)
     if (entry)
       entry.outcome = 'failed'
     const details = [
@@ -115,18 +145,40 @@ export class ExecutionReport {
     const lines = [`Execution ${outcome}${this.signal
       ? ` (${this.signal})`
       : ''} — ${((performance.now() - this.startedAt) / 1000).toFixed(2)}s`]
-    for (const entry of this.entries.values()) {
-      const status = entry.outcome === 'running'
-        ? this.signal && !entry.continuous
-          ? 'cancelled'
-          : 'stopped'
-        : entry.outcome
-      lines.push(`  ${entry.id}: ${status}`)
+    const status = (value: Outcome, continuous = false): Outcome => {
+      if (value !== 'running')
+        return value
+      return this.signal && !continuous
+        ? 'cancelled'
+        : 'stopped'
+    }
+    const grouped = this.products.size > 1
+    const indent = grouped ? '    ' : '  '
+    const entries = (group: ReportGroup): void => {
+      for (const [id, entry] of group.entries)
+        lines.push(`${indent}${id}: ${status(entry.outcome, entry.continuous)}`)
+    }
+    const artifacts = (group: ReportGroup): void => {
+      for (const [file, state] of group.artifacts) {
+        lines.push(`${indent}${state === 'pruned'
+          ? 'Pruned artifact'
+          : 'Artifact'}: ${file}`)
+      }
+    }
+    if (grouped) {
+      for (const [product, group] of this.products) {
+        lines.push(`  Product ${product}: ${status(group.outcome)}`)
+        entries(group)
+        artifacts(group)
+      }
+    }
+    else {
+      entries(this.current)
     }
     for (const failure of this.failures)
       lines.push(`  Failure: ${failure}`)
-    for (const artifact of this.artifacts)
-      lines.push(`  Artifact: ${artifact}`)
+    if (!grouped)
+      artifacts(this.current)
     consola.info(lines.map(line => this.singleLine(line)).join('\n'))
   }
 }

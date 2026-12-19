@@ -13,6 +13,14 @@ export const envSchema = {
   PRELOAD_VITE_SCOPE_VALUE: { type: 'number' },
 } satisfies MatrixConfig['envSchema']
 
+// Keep Web assets in place until Desktop has packaged them.
+const webBuild = 'node ../../scripts/web.mjs build'
+const desktopBuild = {
+  command: 'node build.mjs',
+  outputDir: 'release',
+  artifacts: { mode: 'move' },
+} as const
+
 export const projects = {
   'web-alpha': {
     root: './apps/web-alpha',
@@ -21,8 +29,8 @@ export const projects = {
         command: 'node ../../scripts/web.mjs dev',
         readyWhen: { type: 'port', port: ports.alpha },
       },
-      // Keep the Web output available for the dependent Desktop build.
-      build: 'node ../../scripts/web.mjs build',
+      build: webBuild,
+      dist: webBuild,
     },
   },
   'web-beta': {
@@ -32,7 +40,8 @@ export const projects = {
         command: 'node ../../scripts/web.mjs dev',
         readyWhen: { type: 'port', port: ports.beta },
       },
-      build: 'node ../../scripts/web.mjs build',
+      build: webBuild,
+      dist: webBuild,
     },
   },
   'desktop': {
@@ -40,11 +49,8 @@ export const projects = {
     prepare: 'node prepare.mjs',
     targets: {
       dev: 'node dev.mjs',
-      build: {
-        command: 'node build.mjs',
-        outputDir: 'release',
-        artifacts: { mode: 'move' },
-      },
+      build: desktopBuild,
+      dist: desktopBuild,
     },
   },
 } satisfies MatrixConfig['projects']
@@ -58,6 +64,9 @@ export const desktop = {
       dependsOn: ['web'],
     },
     build: {
+      dependsOn: ['web'],
+    },
+    dist: {
       dependsOn: ['web'],
     },
   },

@@ -442,6 +442,46 @@ describe('host-aware type preparation', { timeout: workflowTestTimeout }, () => 
     expect(declaration).toContain('readonly beta?: string')
   })
 
+  it('keeps host collection separate from a different product task with the same display ID', async () => {
+    const cwd = await workspace('export default { envPrefix: "APP_", plugins: [matrix({ types: true })] };', { root: 'q' })
+    await mkdir(path.join(cwd, 'p'))
+    await writeFile('record.mjs', `
+      import { appendFileSync } from 'node:fs';
+      const { MATRIX_PRODUCT_KEY, MATRIX_VARIANT, MATRIX_TARGET, MATRIX_PROJECT, APP_OWNER } = process.env;
+      appendFileSync('events', [MATRIX_PRODUCT_KEY, MATRIX_VARIANT, MATRIX_TARGET, MATRIX_PROJECT, APP_OWNER].join('|') + '\\n');
+    `)
+    await writeFile('matrix.config.mjs', `export default {
+      projects: {
+        p: { root: 'p', typegen: false, targets: { build: 'node ../record.mjs' } },
+        q: { root: 'q', prepare: 'node ../record.mjs', targets: { dev: { continuous: false, command: 'node ../record.mjs' } } },
+        shell: { typegen: false, targets: { dist: 'node record.mjs' } },
+      },
+      products: {
+        'a:b': {
+          env: { APP_OWNER: 'first' },
+          variants: { c: 'p', desktop: { project: 'shell', targets: { dist: { dependsOn: [{ variant: 'c', target: 'build' }] } } } },
+        },
+        a: {
+          env: { APP_OWNER: 'second' },
+          variants: { 'b:c': 'q', desktop: { project: 'shell', targets: { dist: { dependsOn: [{ variant: 'b:c', target: 'dev' }] } } } },
+        },
+      },
+    }`)
+    await runCli([
+      'dist',
+      '-p',
+      'a:b',
+      '-p',
+      'a',
+      '-v',
+      'desktop',
+    ])
+    expect(await readFile('p/events', 'utf8')).toBe('a:b|c|build|p|first\n')
+    const collected = (await readFile('q/events', 'utf8')).trim().split('\n')
+    expect(new Set(collected)).toEqual(new Set(['a|b:c|dev|q|second', 'a|b:c|build|q|second']))
+    expect(await readFile('events', 'utf8')).toBe('a:b|desktop|dist|shell|first\na|desktop|dist|shell|second\n')
+  })
+
   it('collects every logical project sharing a physical root during selected prepare and build', async () => {
     const cwd = await workspace('export default { envPrefix: "APP_", plugins: [matrix({ types: true })] };')
     await symlink(cwd, path.join(cwd, 'linked-project'), 'junction')

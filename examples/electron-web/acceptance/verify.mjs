@@ -1,6 +1,6 @@
 /* eslint-disable antfu/no-top-level-await -- Executable acceptance entrypoint, not a library module. */
 import assert from 'node:assert/strict'
-import { access, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, realpath, rename, rm } from 'node:fs/promises'
 import net from 'node:net'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ for (const key of Object.keys(env)) {
     delete env[key]
 }
 
-async function run(file, args, extraEnv = {}) {
+async function run(file, args, extraEnv = {}, reject = true) {
   try {
     return await execa(file, args, {
       cwd: root,
@@ -32,6 +32,7 @@ async function run(file, args, extraEnv = {}) {
       },
       extendEnv: false,
       all: true,
+      reject,
       timeout: 180_000,
       killDescendants: true,
       cancelSignal: controller.signal,
@@ -67,15 +68,19 @@ async function preparationCount() {
   }
 }
 
-async function verifyPreparation(previous, product, target) {
+async function verifyPreparation(previous, products, target) {
   const runs = (await readFile(path.join(root, 'apps/desktop/.prepared/runs.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
   const current = runs.slice(previous)
   assert.ok(current.length > 0, 'Each invocation establishes its own inputs')
+  if (target === 'dist') {
+    assert.deepEqual(current.map(run => `${run.product}:${run.target}`), products.map(product => `${product}:dist`))
+    return runs.length
+  }
   for (const name of ['alpha', 'beta']) {
     for (const mode of ['dev', 'build'])
       assert.ok(current.some(run => run.product === name && run.target === mode), `Missing ${name}/${mode} preparation`)
   }
-  assert.equal(current.at(-1).product, product, 'Restore the active product after shared collection')
+  assert.equal(current.at(-1).product, products[0], 'Restore the active product after shared collection')
   assert.equal(current.at(-1).target, target, 'Restore the active host mode after shared collection')
   return runs.length
 }
@@ -101,20 +106,33 @@ async function executable(directory, product) {
   }
 }
 
-async function verifyProductionModules(directory) {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const file = path.join(directory, entry.name)
-    assert.ok(!entry.name.includes('dev-only'), `Development chunk must not be emitted: ${file}`)
-    if (entry.isDirectory())
-      await verifyProductionModules(file)
-    else if (/\.[cm]?js$/.test(entry.name))
-      assert.ok(!(await readFile(file, 'utf8')).includes('MATRIX_DEV_ONLY_SENTINEL'), `Development module must not be bundled: ${file}`)
-  }
+const reports = await mkdtemp(path.join(root, '.matrix-acceptance-'))
+
+async function verifyPackaged(product, environment, target, command) {
+  const destination = path.join(root, 'artifacts', product, environment)
+  const created = await readdir(destination)
+  assert.equal(created.length, 1, 'Exactly one Desktop artifact must be delivered')
+  const artifact = path.join(destination, created[0])
+  assert.ok(command.all.includes(`Artifact: ${artifact}`), command.all)
+  const binary = await executable(artifact, product)
+  assert.ok(binary, 'Unpacked application executable is missing')
+  const output = path.join(reports, `${product}-${environment}.json`)
+  // Deliberately pass conflicting host values: packaged resources must remain authoritative.
+  const result = await run(binary, ['--no-sandbox'], {
+    EXAMPLE_SMOKE_OUTPUT: output,
+    MATRIX_PRODUCT_KEY: 'wrong-product',
+    VITE_API_BASE: 'wrong-api',
+    MAIN_VITE_SCOPE_VALUE: 'wrong-main',
+    PRELOAD_VITE_SCOPE_VALUE: '999',
+  })
+  const metadata = await verifyReport(output, result, product, environment, target)
+  console.log(`Launched ${metadata.name} (${metadata.appId}), ${target}/${environment}, page=${metadata.page}, icon SHA-256=${metadata.iconSha256}, executable=${path.relative(root, binary)}`)
+  return metadata
 }
 
-const reports = await mkdtemp(path.join(root, '.matrix-acceptance-'))
 const failures = []
 try {
+  await assert.rejects(access(path.join(root, 'artifacts')), { code: 'ENOENT' })
   let prepared = await preparationCount()
   await run(process.execPath, [cli, 'prepare'])
   assert.equal(await preparationCount(), prepared += 4, 'Shared Desktop prepares both products in both host contexts')
@@ -141,7 +159,7 @@ try {
       EXAMPLE_SMOKE_OUTPUT: output,
       EXAMPLE_RUN_DIR: runDirectory,
     })
-    await verifyReport(output, result, product, 'development', false)
+    await verifyReport(output, result, product, 'development', 'dev')
     await run('pnpm', ['run', 'check:types'])
     const webPid = Number(await readFile(path.join(runDirectory, `web-${product}.started`), 'utf8'))
     assert.ok(Number.isSafeInteger(webPid) && webPid > 0, 'Web start marker must contain a positive integer PID')
@@ -149,48 +167,68 @@ try {
     await assert.rejects(access(path.join(runDirectory, `web-${product === 'alpha'
       ? 'beta'
       : 'alpha'}.started`)), { code: 'ENOENT' })
-    prepared = await verifyPreparation(prepared, product, 'dev')
+    prepared = await verifyPreparation(prepared, [product], 'dev')
     console.log(`Development verified: ${product} loads only its Web project and releases its processes.`)
   }
 
-  // Same checkout, shared desktop staging directory, alternating products/environments.
-  for (const [product, environment] of [
-    ['alpha', 'staging'],
-    ['beta', 'production'],
-    ['alpha', 'production'],
-  ]) {
-    const destination = path.join(root, 'artifacts', product, environment)
-    const before = await readdir(destination).catch(error => error.code === 'ENOENT'
-      ? []
-      : Promise.reject(error))
-    await run(process.execPath, [
+  const buildEnv = { EXAMPLE_RUN_DIR: reports }
+  const staging = await run(process.execPath, [
+    cli,
+    'dist',
+    '-p',
+    'beta',
+    '-p',
+    'alpha',
+    '-v',
+    'desktop',
+    '-e',
+    'staging',
+  ], buildEnv)
+  assert.match(staging.all, /Product beta: completed[\s\S]*Product alpha: completed/)
+  prepared = await verifyPreparation(prepared, ['beta', 'alpha'], 'dist')
+  await run('pnpm', ['run', 'check:types'])
+  const beta = await verifyPackaged('beta', 'staging', 'dist', staging)
+  const alpha = await verifyPackaged('alpha', 'staging', 'dist', staging)
+  assert.notEqual(alpha.iconSha256, beta.iconSha256)
+
+  // Break a real Beta packaging input in the disposable consumer, not the shared shell.
+  const icon = path.join(root, 'apps/desktop/icons/beta.png')
+  const saved = path.join(reports, 'beta.png')
+  await rename(icon, saved)
+  try {
+    const failed = await run(process.execPath, [
       cli,
-      'build',
-      product,
-      '-v',
-      'desktop',
-      '-e',
-      environment,
-    ])
-    await verifyProductionModules(path.join(root, 'apps/desktop/dist/app'))
-    await run('pnpm', ['run', 'check:types'])
-    const created = (await readdir(destination)).filter(name => !before.includes(name))
-    assert.equal(created.length, 1, 'Exactly one new Desktop artifact must be delivered')
-    const binary = await executable(path.join(destination, created[0]), product)
-    assert.ok(binary, 'Unpacked application executable is missing')
-    const output = path.join(reports, `${product}-${environment}.json`)
-    // Deliberately pass conflicting host values: packaged resources must remain authoritative.
-    const result = await run(binary, ['--no-sandbox'], {
-      EXAMPLE_SMOKE_OUTPUT: output,
-      MATRIX_PRODUCT_KEY: 'wrong-product',
-      VITE_API_BASE: 'wrong-api',
-      MAIN_VITE_SCOPE_VALUE: 'wrong-main',
-      PRELOAD_VITE_SCOPE_VALUE: '999',
-    })
-    await verifyReport(output, result, product, environment, true)
-    prepared = await verifyPreparation(prepared, product, 'build')
-    console.log(`Packaged application verified: ${product} / ${environment}.`)
+      'dist',
+      '-p',
+      'alpha',
+      '-p',
+      'beta',
+    ], buildEnv, false)
+    assert.equal(failed.exitCode, 1, failed.all)
+    assert.match(failed.all, /ENOENT.*beta\.png/)
+    assert.match(failed.all, /Product alpha: completed[\s\S]*Product beta: failed/)
+    await assert.rejects(access(path.join(root, 'artifacts/beta/production')), { code: 'ENOENT' })
+    prepared = await verifyPreparation(prepared, ['alpha', 'beta'], 'dist')
+    console.log(`dist alpha → beta exited ${failed.exitCode}: missing beta.png, no Beta production artifact. Launching retained Alpha.`)
+    await verifyPackaged('alpha', 'production', 'dist', failed)
   }
+  finally {
+    await rename(saved, icon)
+  }
+  await run('pnpm', ['run', 'check:types'])
+
+  const build = await run(process.execPath, [
+    cli,
+    'build',
+    'beta',
+    '-v',
+    'desktop',
+    '-e',
+    'production',
+  ], buildEnv)
+  await verifyPreparation(prepared, ['beta'], 'build')
+  await run('pnpm', ['run', 'check:types'])
+  await verifyPackaged('beta', 'production', 'build', build)
 }
 catch (error) {
   failures.push(error)

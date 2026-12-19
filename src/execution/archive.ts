@@ -45,11 +45,12 @@ export async function archiveDirectory(sourceDir: string, destination: string, f
     await piping
     await rename(temporaryDestination, destination)
   }
-  finally {
+  catch (error) {
     await piping?.catch(() => undefined)
-    await unlink(temporaryDestination).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        throw error
+    await unlink(temporaryDestination).catch((cleanupError: unknown) => {
+      if ((cleanupError as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw cleanupError
     })
+    throw error
   }
 }

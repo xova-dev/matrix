@@ -2,7 +2,7 @@ import type { CreateExecutionPlanInput, ExecutionPlan, ExecutionTask, ProjectPre
 import path from 'pathe'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
 import { resolveSchemaEnv } from '../config/env-schema.js'
-import { resolveExecutionContext } from '../product/context.js'
+import { executionContextKey, resolveExecutionContext } from '../product/context.js'
 import { currentProcessEnv, mergeEnv } from '../utils/env.js'
 import { resolveFilesystemPath } from '../utils/path.js'
 
@@ -49,9 +49,15 @@ export function projectPreparation(input: PreparationPlanInput, projectName: str
 function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], preparations: ProjectPreparation[]): ExecutionPlan {
   const contexts: Record<string, NonNullable<ExecutionPlan['contexts']>[string]> = {}
   for (const task of tasks) {
-    contexts[task.id] = Object.freeze({
+    const snapshot = Object.freeze({
       env: Object.freeze({ ...task.env }),
     })
+    contexts[task.id] = snapshot
+    if (task.target === 'dev' || task.target === 'build') {
+      const key = executionContextKey(task.product, task.variant, task.target)
+      if (key !== task.id)
+        contexts[key] = snapshot
+    }
   }
   // Host collection can visit products that were not selected as tasks. Capture
   // their inputs now too, without discovering hosts or resolving physical roots.
@@ -59,7 +65,7 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
   for (const product of Object.values(input.products)) {
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
-        const id = `${product.key}:${variant.id}:${targetName}`
+        const id = executionContextKey(product.key, variant.id, targetName)
         if (contexts[id])
           continue
         try {
@@ -110,13 +116,14 @@ export function createPreparationPlan(input: PreparationPlanInput): ExecutionPla
       throw new Error(`Unknown product: ${productName}`)
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
-        const id = `${product.key}:${variant.id}:${targetName}`
-        const context = plan.contexts![id]!
+        const key = executionContextKey(product.key, variant.id, targetName)
+        const context = plan.contexts![key]!
         if ('error' in context)
           throw context.error
+        const id = `${product.key}:${variant.id}:${targetName}`
         const preparation = projectPreparation(input, variant.project, { id, env: context.env })
         if (preparation)
-          preparations.set(preparation.id, preparation)
+          preparations.set(key, preparation)
       }
     }
   }
@@ -150,8 +157,11 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     try {
       const id = `${productName}:${variantName}:${targetName}`
       const existing = tasks.get(id)
-      if (existing)
+      if (existing) {
+        if (existing.product !== productName || existing.variant !== variantName || existing.target !== targetName)
+          throw new Error(`Ambiguous task ID ${id}; rename the conflicting product, variant or target`)
         return existing
+      }
       if (visiting.has(id)) {
         const stack = [...visiting]
         const cycle = stack.slice(stack.indexOf(id))
@@ -270,9 +280,15 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     const selected = input.variantNames?.length
       ? input.variantNames
       : Object.keys(product.variants)
+    if (!selected.length && input.productNames.length > 1)
+      throw new Error(`No variants configured for product ${productName}`)
     for (const variantName of selected) addTask(productName, variantName, input.target)
   }
 
+  for (const preparation of preparations.values()) {
+    if (tasks.has(preparation.id))
+      throw new Error(`Ambiguous preparation and task ID: ${preparation.id}`)
+  }
   return executionPlan(input, ordered, [
     ...preparations.values(),
   ])
