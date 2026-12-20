@@ -8,7 +8,7 @@ import net from 'node:net'
 import process from 'node:process'
 import consola from 'consola'
 import path from 'pathe'
-import { MATRIX_ENV_SCHEMA_KEY, MATRIX_TYPE_CONTRACT_KEY, serializeEnvSchema } from '../config/env-schema.js'
+import { MATRIX_ENV_SCHEMA_KEY, MATRIX_TYPE_CONTRACT_KEY, plannedEnvSchema } from '../config/env-schema.js'
 import { ProjectTypePreparationError } from '../typegen/project.js'
 import { assertSafeOutputDirectory } from '../utils/output.js'
 import { resolveFilesystemPath } from '../utils/path.js'
@@ -152,7 +152,7 @@ export async function runExecutionPlan(plan: ExecutionPlan, options: { report?: 
             key,
             String(value),
           ])),
-          [MATRIX_ENV_SCHEMA_KEY]: serializeEnvSchema(plan.envSchema),
+          [MATRIX_ENV_SCHEMA_KEY]: plannedEnvSchema(plan, String(task.env.MATRIX_PRODUCT_KEY)),
           // Do not inherit another CLI invocation's output handshake.
           [MATRIX_TYPE_CONTRACT_KEY]: task.env[MATRIX_TYPE_CONTRACT_KEY] === undefined
             ? undefined

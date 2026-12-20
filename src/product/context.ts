@@ -1,5 +1,4 @@
 import type { EnvMap, MatrixConfig, NodeEnvironment, NormalizedProduct, NormalizedVariant } from '../types.js'
-import { resolveSchemaEnv } from '../config/env-schema.js'
 import { readPackageVersion, validateReleaseVersion } from './version.js'
 
 function applySuffix(value: string | undefined, suffix: string | undefined): string | undefined {
@@ -16,21 +15,14 @@ export function executionContextKey(product: string, variant: string, target: st
 }
 
 /** Resolve one immutable context for preparation, host resolution and commands. */
-export function resolveExecutionContext(input: Omit<ProductContextInput, 'env'> & {
-  config: Pick<MatrixConfig, 'suffixes' | 'env' | 'envSchema'>
-  externalEnv: EnvMap
+export function resolveExecutionContext(input: ProductContextInput & {
   nodeEnv: NodeEnvironment
-}): ReturnType<typeof resolveProductContext> & { env: EnvMap & { NODE_ENV: NodeEnvironment } } {
-  const effectiveEnv = resolveSchemaEnv({
-    ...input.config.env,
-    ...input.product.env,
-    ...input.externalEnv,
-  }, input.config.envSchema)
-  const identity = resolveProductContext({ ...input, env: effectiveEnv })
+}): ProductContext & { env: EnvMap & { NODE_ENV: NodeEnvironment } } {
+  const identity = resolveProductContext(input)
   return {
     ...identity,
     env: {
-      ...effectiveEnv,
+      ...input.env,
       ...identity.env,
       MATRIX_ENV_NAME: input.envName,
       MATRIX_PROJECT: input.variant.project,
@@ -60,8 +52,17 @@ interface ProductContextInput {
   targetName?: string
 }
 
+interface ProductContext {
+  id: string
+  name: string
+  slug: string
+  appId: string | undefined
+  version: string | undefined
+  env: EnvMap
+}
+
 /** Shared product identity and version contract for execution and host type preparation. */
-export function resolveProductContext({ config, product, variant, envName, env, projectRoot, requiredVersion = false, targetName = 'prepare' }: ProductContextInput): { id: string, name: string, slug: string, appId: string | undefined, version: string | undefined, env: EnvMap } {
+export function resolveProductContext({ config, product, variant, envName, env, projectRoot, requiredVersion = false, targetName = 'prepare' }: ProductContextInput): ProductContext {
   const suffix = {
     ...config.suffixes?.[envName],
     ...product.suffixes?.[envName],

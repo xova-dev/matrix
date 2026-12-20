@@ -7,7 +7,7 @@ import { setImmediate } from 'node:timers/promises'
 import path from 'pathe'
 import { describe, expect, it, vi } from 'vitest'
 import { withExecutionLock } from '../../src/execution/lock.js'
-import { resolvePreparedTypeDeclaration } from '../../src/typegen/coordination.js'
+import { preparedTypeDeclaration, resolvePreparedTypeDeclaration } from '../../src/typegen/coordination.js'
 import { TypePreparationCancelled } from '../../src/typegen/prepare.js'
 import { resolveExistingPath } from '../../src/utils/path.js'
 import { releaseResources, testResources } from '../helpers/test-resources.js'
@@ -105,6 +105,17 @@ describe('type preparation coordination', () => {
     {},
     {
       strict: true,
+      declarations: [
+        {
+          output: '/file',
+          signature: '',
+          keys: [],
+          foreignTypedKeys: [42],
+        },
+      ],
+    },
+    {
+      strict: true,
       declarations: [null],
     },
     {
@@ -119,6 +130,36 @@ describe('type preparation coordination', () => {
     },
   ])('rejects malformed internal contracts clearly: %j', (contract) => {
     expect(() => resolvePreparedTypeDeclaration(JSON.stringify(contract), { cwd: '/project', env: {} })).toThrow('Invalid Matrix internal type contract')
+  })
+
+  it('requires a guard-aware host only for foreign non-string fields', () => {
+    const beta = { cwd: '/project', env: {} }
+    const shared = preparedTypeDeclaration({
+      ...beta,
+      envSchema: {
+        VITE_ONLY: { type: 'boolean' },
+      },
+    }, {})
+    // The pre-product-schema host accepts only this exact active signature.
+    const legacy = '["",["VITE_","MATRIX_"],[],false]'
+    expect(preparedTypeDeclaration(beta).signature).toBe(legacy)
+    expect(shared.signature).not.toBe(legacy)
+    const serialized = JSON.stringify({
+      strict: true,
+      declarations: [shared],
+    })
+    expect(resolvePreparedTypeDeclaration(serialized, beta)?.keys).toEqual(['VITE_ONLY'])
+    expect(() => resolvePreparedTypeDeclaration(serialized, {
+      ...beta,
+      env: { VITE_ONLY: 'false' },
+    })).toThrow('Conflicting Matrix environment field VITE_ONLY')
+    const stripped = JSON.stringify({
+      strict: true,
+      declarations: [shared],
+    }, (key, value) => key === 'foreignTypedKeys'
+      ? undefined
+      : value)
+    expect(() => resolvePreparedTypeDeclaration(stripped, beta)).toThrow('Matrix type contract changed')
   })
 
   it('serializes collection and preserves cancellation while waiting without stealing the owner lock', async () => {

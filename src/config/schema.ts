@@ -1,8 +1,17 @@
 import type { EnvField, EnvSchema, Scalar } from '../types.js'
 import * as v from 'valibot'
 
+export class InvalidEnvValueError extends Error {
+  readonly key: string
+
+  constructor(key: string, field: EnvField) {
+    super(`Invalid environment field ${key}: expected ${field.type}`)
+    this.key = key
+  }
+}
+
 /** Parse a value without including it (or enum choices) in diagnostic messages. */
-export function parseEnvValue(key: string, field: EnvField, value: unknown): Scalar {
+export function parseEnvValue(key: string, field: EnvField, value: unknown, validate = true): Scalar {
   if (field.type === 'string' && typeof value === 'string')
     return value
   if (field.type === 'enum' && typeof value === 'string' && field.values.includes(value))
@@ -19,7 +28,10 @@ export function parseEnvValue(key: string, field: EnvField, value: unknown): Sca
     if (typeof value === 'string' && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) && value === value.trim() && Number.isFinite(Number(value)))
       return Number(value)
   }
-  throw new Error(`Invalid environment field ${key}: expected ${field.type}`)
+  // An unselected consumer still needs the same normalization for valid inputs.
+  if (!validate)
+    return String(value)
+  throw new InvalidEnvValueError(key, field)
 }
 
 /** Kept dependency-free apart from types so the isolated config worker can load this module. */
@@ -69,6 +81,22 @@ export function assertEnvSchema(value: unknown): EnvSchema {
   return value as EnvSchema
 }
 
+interface EnvScope { envSchema?: EnvSchema | undefined }
+
+/** A product may set a root field's value, but cannot replace its declaration. */
+export function assertProductEnvKeys({ envSchema: root, products }: EnvScope & { products: Record<string, EnvScope> }): void {
+  if (!root)
+    return
+  for (const [name, { envSchema }] of Object.entries(products)) {
+    if (!envSchema)
+      continue
+    for (const key of Object.keys(envSchema)) {
+      if (Object.hasOwn(root, key))
+        throw new Error(`products.${name}.envSchema.${key} redeclares root envSchema.${key}; use env or $env to override values`)
+    }
+  }
+}
+
 /** SemVer without prefixes, whitespace, or numeric prerelease leading zeroes. */
 export function isReleaseVersion(value: unknown): value is string {
   return typeof value === 'string'
@@ -82,6 +110,7 @@ const scalar = v.union([
   v.boolean(),
 ])
 const env = v.optional(v.record(v.string(), scalar))
+const envSchema = v.optional(v.pipe(v.unknown(), v.transform(assertEnvSchema)))
 const version = v.optional(v.pipe(v.string(), v.check(value => isReleaseVersion(value), 'Expected a SemVer release version')))
 const suffix = v.object({
   name: v.optional(v.string()),
@@ -175,15 +204,17 @@ const product = v.object({
   slug: v.optional(v.string()),
   appId: v.optional(v.string()),
   version,
+  envSchema,
   env,
   $env: v.optional(v.record(v.string(), environment)),
   suffixes: v.optional(v.record(v.string(), suffix)),
   variants: v.record(v.string(), variant),
 })
-/** Runtime schema used to validate a loaded Matrix configuration. */
+
+/** Composable configuration shape. Use assertMatrixConfig to check root/product conflicts. */
 export const matrixConfigSchema = v.object({
   targetLabels,
-  envSchema: v.optional(v.pipe(v.unknown(), v.transform(assertEnvSchema))),
+  envSchema,
   suffixes: v.optional(v.record(v.string(), suffix)),
   env,
   $env: v.optional(v.record(v.string(), environment)),
@@ -197,7 +228,9 @@ export const matrixConfigSchema = v.object({
   })),
 })
 
-/** Validates a configuration and throws a Valibot error when it is malformed. */
+/** Parses the configuration and rejects product declarations of root environment fields. */
 export function assertMatrixConfig(value: unknown): v.InferOutput<typeof matrixConfigSchema> {
-  return v.parse(matrixConfigSchema, value)
+  const config = v.parse(matrixConfigSchema, value)
+  assertProductEnvKeys(config)
+  return config
 }

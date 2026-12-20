@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
-import { access, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -142,6 +142,28 @@ async function nativeWorkspace(config: object, directory?: string): Promise<stri
   await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(config)}`)
   process.chdir(cwd)
   return cwd
+}
+
+function unsupportedRootError(code: string) {
+  return (code === 'EACCES' || code === 'ELOOP') && (process.platform === 'win32' || (code === 'EACCES' && process.getuid?.() === 0))
+}
+
+async function distWorkspace(signal: AbortSignal, scenario: string, nested = false) {
+  const resources = await testResources(signal, 'matrix-dist-owners-')
+  const web = path.join(resources.root, 'web')
+  await mkdir(web)
+  if (scenario === 'EACCES' || scenario === 'ELOOP') {
+    const directory = path.join(nested ? web : resources.root, 'broken')
+    if (scenario === 'EACCES') {
+      await mkdir(path.join(directory, 'child'), { recursive: true })
+      await resources.acquire(() => chmod(directory, 0), () => chmod(directory, 0o700))
+    }
+    else {
+      await symlink(directory, directory, 'dir')
+    }
+    await expect(realpath(path.join(directory, 'child'))).rejects.toMatchObject({ code: scenario })
+  }
+  return resources
 }
 
 // Real host collection starts several owned processes per product/context.
@@ -382,6 +404,195 @@ describe('context preparation lifecycle', { timeout: workflowTestTimeout }, () =
     await writeFile(path.join(cwd, 'build.mjs'), 'import { writeFileSync } from "node:fs"; writeFileSync("built", "yes")')
     await runCli(['build', 'app'])
     expect(await readFile(path.join(cwd, 'built'), 'utf8')).toBe('yes')
+  })
+
+  it.each([
+    'baseline',
+    'schema',
+    'native',
+    'referenced',
+    'host',
+  ])('runs dist once despite an unrelated dangling root (%s)', async (scenario) => {
+    const cwd = await nativeWorkspace({
+      projects: {
+        web: {
+          root: 'web',
+          typegen: scenario === 'native'
+            ? false
+            : undefined,
+          prepare: 'node record.mjs prepare',
+          targets: { dist: 'node record.mjs ran' },
+        },
+        other: {
+          root: 'other',
+          targets: { dist: 'unused' },
+        },
+        unused: {
+          root: 'broken',
+          targets: { dist: 'unused' },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: scenario === 'baseline'
+            ? undefined
+            : {
+                VITE_PROBE_LIMIT: { type: 'number' },
+              },
+          variants: scenario === 'referenced'
+            ? { app: 'other', extra: 'unused' }
+            : { app: 'other' },
+        },
+        beta: {
+          variants: { app: 'web' },
+        },
+      },
+    })
+    await mkdir('web')
+    await mkdir('other')
+    await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
+    if (scenario === 'host')
+      await writeFile('web/vite.config.mjs', 'throw new Error("unrelated schema must not load the host")')
+    await writeFile('web/record.mjs', `
+      import { appendFileSync } from 'node:fs'
+      appendFileSync('events', process.argv[2] + ';')
+    `)
+    await runCli(['dist', 'beta'])
+    expect(await readFile('web/events', 'utf8')).toBe('prepare;ran;')
+  })
+
+  for (const scenario of [
+    'dangling sibling',
+    'generated config',
+    'EACCES',
+    'ELOOP',
+  ]) {
+    it.skipIf(unsupportedRootError(scenario))(`isolates dist from unrelated product extensions (${scenario})`, async (ctx) => {
+      const resources = await distWorkspace(ctx.signal, scenario)
+      const cwd = resources.root
+      await mkdir(path.join(cwd, 'other'))
+      const generated = scenario === 'generated config'
+      const dangling = scenario === 'dangling sibling'
+      if (dangling) {
+        await symlink(path.join(cwd, 'absent'), path.join(cwd, 'broken'), 'junction')
+        await writeFile(path.join(cwd, 'web/vite.config.mjs'), 'export default {}')
+      }
+      await writeFile(path.join(cwd, 'web/record.mjs'), `
+      import { appendFileSync } from 'node:fs'
+      appendFileSync('events', process.argv[2] + ';')
+    `)
+      for (const extended of [false, true]) {
+        await nativeWorkspace({
+          projects: {
+            web: {
+              root: 'web',
+              configFile: generated ? 'generated/vite.config.mjs' : undefined,
+              prepare: 'node record.mjs prepare',
+              targets: { dist: 'node record.mjs ran' },
+            },
+            other: {
+              root: 'other',
+              targets: { dist: 'unused' },
+            },
+            ...(!generated && {
+              broken: {
+                root: dangling ? 'broken' : 'broken/child',
+                targets: { dist: 'unused' },
+              },
+            }),
+          },
+          products: {
+            alpha: {
+              envSchema: extended
+                ? {
+                    VITE_PROBE_LIMIT: { type: 'number' },
+                  }
+                : undefined,
+              variants: { app: 'other' },
+            },
+            beta: {
+              variants: { app: 'web' },
+            },
+            ...(!generated && {
+              gamma: {
+                variants: { app: 'broken' },
+              },
+            }),
+          },
+        }, cwd)
+        const { execution } = await resources.acquire(() => {
+          const execution = isolated(cwd, ['dist', 'beta'])
+          void execution.catch(() => undefined)
+          return { execution }
+        }, async ({ execution }) => {
+          execution.child.kill('SIGTERM')
+          await execution.catch(() => undefined)
+        })
+        await execution
+        expect(execution.child.exitCode).toBe(0)
+        expect(await readFile('web/events', 'utf8')).toBe('prepare;ran;')
+        await rm('web/events')
+      }
+    })
+  }
+
+  for (const code of ['EACCES', 'ELOOP']) {
+    it.skipIf(unsupportedRootError(code))(`rejects a blocked dist owner nested under a physical alias (${code})`, async (ctx) => {
+      const resources = await distWorkspace(ctx.signal, code, true)
+      const cwd = await nativeWorkspace({
+        projects: {
+          web: {
+            root: 'web',
+            targets: { dist: 'node target.mjs' },
+          },
+          nested: {
+            root: 'alias/broken/child',
+            targets: { dist: 'unused' },
+          },
+        },
+        products: {
+          alpha: {
+            envSchema: {
+              VITE_LIMIT: { type: 'number' },
+            },
+            variants: { app: 'nested' },
+          },
+          beta: {
+            variants: { app: 'web' },
+          },
+        },
+      }, resources.root)
+      await symlink(path.join(cwd, 'web'), 'alias', 'dir')
+      await writeFile('web/vite.config.mjs', 'export default {}')
+      await writeFile('web/target.mjs', 'import { writeFileSync } from "node:fs"; writeFileSync("ran", "yes")')
+      await expect(runCli(['dist', 'beta'])).rejects.toThrow(code)
+      await expect(access('web/ran')).rejects.toMatchObject({ code: 'ENOENT' })
+    })
+  }
+
+  it('requires the configured host when a sibling extends the active dist project', async () => {
+    await nativeWorkspace({
+      projects: {
+        web: {
+          configFile: 'generated/vite.config.mjs',
+          targets: { dist: 'node target.mjs' },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: {
+            VITE_LIMIT: { type: 'number' },
+          },
+          variants: { app: 'web' },
+        },
+        beta: {
+          variants: { app: 'web' },
+        },
+      },
+    })
+    await writeFile('target.mjs', 'import { writeFileSync } from "node:fs"; writeFileSync("ran", "yes")')
+    await expect(runCli(['dist', 'beta'])).rejects.toThrow(/ENOENT.*vite\.config\.mjs/)
+    await expect(access('ran')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it.each(['test', 'build'])('does not resolve unrelated type owners for a native %s target with automatic discovery', async (target) => {

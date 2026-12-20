@@ -117,6 +117,93 @@ describe('matrix type generation', () => {
     ])[0]!)).toContain('readonly apiBase: string')
   })
 
+  it('merges compatible product declarations by public type and guaranteed presence', () => {
+    const alpha: GenerateMatrixTypesOptions = {
+      cwd: '/shared',
+      env: {},
+      envSchema: {
+        VITE_MODE: {
+          type: 'enum',
+          values: ['z', 'a'],
+          default: 'z',
+        },
+        VITE_LIMIT: { type: 'number' },
+        PRIVATE: { type: 'boolean' },
+      },
+    }
+    const beta: GenerateMatrixTypesOptions = {
+      cwd: '/shared',
+      env: {},
+      envSchema: {
+        VITE_MODE: {
+          type: 'enum',
+          values: ['a', 'z'],
+        },
+        VITE_LIMIT: { type: 'number', optional: true },
+        PRIVATE: { type: 'string' },
+      },
+    }
+    const render = (a: GenerateMatrixTypesOptions, b: GenerateMatrixTypesOptions) => renderMatrixTypes(mergePreparedTypes([
+      [a],
+      [b],
+    ])[0]!)
+    const declaration = render(alpha, beta)
+    expect(render(beta, alpha)).toBe(declaration)
+    expect(declaration).toContain('readonly mode: "a" | "z"')
+    expect(declaration).toContain('readonly limit?: number')
+    expect(declaration).toContain('readonly VITE_LIMIT?: string')
+    expect(declaration).not.toContain('PRIVATE')
+  })
+
+  it.each<GenerateMatrixTypesOptions>([
+    {
+      cwd: '/shared',
+      env: { VITE_MODE: 'private-value' },
+    },
+    {
+      cwd: '/shared',
+      env: {},
+      envSchema: {
+        VITE_MODE: { type: 'boolean' },
+      },
+    },
+    {
+      cwd: '/shared',
+      env: {},
+      envSchema: {
+        VITE_MODE: {
+          type: 'enum',
+          values: ['other'],
+        },
+      },
+    },
+    {
+      cwd: '/shared',
+      env: { VITE_mode: 'private-value' },
+    },
+  ])('diagnoses ambiguous public fields before rendering without disclosing values: %j', (beta) => {
+    const alpha: GenerateMatrixTypesOptions = {
+      cwd: '/shared',
+      scope: 'web',
+      typeSource: 'app (alpha:web:build)',
+      env: {},
+      envSchema: {
+        VITE_MODE: {
+          type: 'enum',
+          values: ['private-value'],
+        },
+      },
+    }
+    const merge = () => mergePreparedTypes([
+      [alpha],
+      [
+        { ...beta, scope: 'web', typeSource: 'app (beta:web:dev)' },
+      ],
+    ])
+    expect(merge).toThrow(/VITE_MODE.*runtime\/web.*app .*alpha.*beta/)
+    expect(merge).not.toThrow(/private-value/)
+  })
+
   it('marks inferred fields absent from a product or context optional without weakening schema', () => {
     const common = {
       cwd: '/shared',

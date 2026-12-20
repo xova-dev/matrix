@@ -1,7 +1,8 @@
 import type { CreateExecutionPlanInput, ExecutionPlan, ExecutionTask, ProjectPreparation, TargetDependency } from '../types.js'
 import path from 'pathe'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
-import { resolveSchemaEnv } from '../config/env-schema.js'
+import { productEnvSchema, resolveSchemaEnv, serializeEnvSchema } from '../config/env-schema.js'
+import { InvalidEnvValueError } from '../config/schema.js'
 import { executionContextKey, resolveExecutionContext } from '../product/context.js'
 import { currentProcessEnv, mergeEnv } from '../utils/env.js'
 import { resolveFilesystemPath } from '../utils/path.js'
@@ -59,10 +60,14 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
         contexts[key] = snapshot
     }
   }
+  const productSchemas = new Map<string, string>()
   // Host collection can visit products that were not selected as tasks. Capture
   // their inputs now too, without discovering hosts or resolving physical roots.
   // Defer failures so an unused project cannot prevent a native target running.
   for (const product of Object.values(input.products)) {
+    const schema = productEnvSchema(input.config.envSchema, product.envSchema)
+    if (product.envSchema && Object.keys(product.envSchema).length)
+      productSchemas.set(product.key, serializeEnvSchema(schema))
     for (const variant of Object.values(product.variants)) {
       for (const targetName of ['dev', 'build'] as const) {
         const id = executionContextKey(product.key, variant.id, targetName)
@@ -75,7 +80,7 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
             variant,
             envName: input.envName,
             projectRoot: resolveFilesystemPath(input.cwd, input.projects[variant.project]!.root ?? MATRIX_DEFAULTS.projectRoot),
-            externalEnv: input.externalEnv ?? currentProcessEnv(),
+            env: resolveSchemaEnv(mergeEnv(input.config.env, product.env, input.externalEnv ?? currentProcessEnv()), schema, input.productNames.includes(product.key)),
             targetName,
             nodeEnv: variant.targets[targetName]?.nodeEnv ?? (targetName === 'dev'
               ? 'development'
@@ -93,6 +98,9 @@ function executionPlan(input: PreparationPlanInput, tasks: ExecutionTask[], prep
   }
   return {
     contexts: Object.freeze(contexts),
+    ...(productSchemas.size
+      ? { productSchemas }
+      : {}),
     ...(input.config.envSchema
       ? { envSchema: input.config.envSchema }
       : {}),
@@ -207,7 +215,8 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
       delete context.dependencyIndex
       context.kind = 'environment'
       context.path = 'envSchema'
-      const effectiveEnv = resolveSchemaEnv(mergeEnv(input.config.env, product.env, input.externalEnv ?? currentProcessEnv()), input.config.envSchema)
+      const schema = productEnvSchema(input.config.envSchema, product.envSchema)
+      const effectiveEnv = resolveSchemaEnv(mergeEnv(input.config.env, product.env, input.externalEnv ?? currentProcessEnv()), schema)
       const projectRoot = resolveFilesystemPath(input.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)
       context.kind = 'version'
       context.path = effectiveEnv.MATRIX_PRODUCT_VERSION !== undefined
@@ -222,7 +231,7 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
         product,
         variant,
         envName: input.envName,
-        externalEnv: input.externalEnv ?? currentProcessEnv(),
+        env: effectiveEnv,
         nodeEnv: target.nodeEnv,
         projectRoot,
         requiredVersion: !target.continuous && !!target.artifacts,
@@ -269,6 +278,11 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
     catch (error) {
       if (error instanceof ExecutionPlanError)
         throw error
+      if (error instanceof InvalidEnvValueError) {
+        context.path = input.config.envSchema && Object.hasOwn(input.config.envSchema, error.key)
+          ? `envSchema.${error.key}`
+          : `products.${productName}.envSchema.${error.key}`
+      }
       throw new ExecutionPlanError(error, context)
     }
   }

@@ -1,12 +1,25 @@
-import type { EnvMap, EnvSchema } from '../types.js'
+import type { EnvMap, EnvSchema, ExecutionPlan } from '../types.js'
 import { assertEnvSchema, parseEnvValue } from './schema.js'
 
 /** Not MATRIX_-prefixed: Vite must not expose schema metadata through import.meta.env. */
 export const MATRIX_ENV_SCHEMA_KEY = '__MATRIX_ENV_SCHEMA'
 export const MATRIX_TYPE_CONTRACT_KEY = '__MATRIX_TYPE_CONTRACT'
 
+export function productEnvSchema(root?: EnvSchema, additions?: EnvSchema): EnvSchema | undefined {
+  return root && additions
+    ? {
+        ...root,
+        ...additions,
+      }
+    : additions ?? root
+}
+
+export function plannedEnvSchema(plan: ExecutionPlan, product: string): string {
+  return plan.productSchemas?.get(product) ?? serializeEnvSchema(plan.envSchema)
+}
+
 /** CLI validation never requires absent fields from unrelated build prefixes. */
-export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema): EnvMap {
+export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema, validate = true): EnvMap {
   if (!schema)
     return env
   assertEnvSchema(schema)
@@ -16,7 +29,7 @@ export function resolveSchemaEnv(env: EnvMap, schema?: EnvSchema): EnvMap {
       ? env[key]
       : field.default
     if (value !== undefined)
-      result[key] = String(parseEnvValue(key, field, value))
+      result[key] = String(parseEnvValue(key, field, value, validate))
   }
   return result
 }

@@ -5,11 +5,12 @@ import os from 'node:os'
 import { runInNewContext } from 'node:vm'
 import path from 'pathe'
 import { rollup } from 'rollup'
+import * as v from 'valibot'
 import { build } from 'vite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema } from '../../src/config/env-schema.js'
 import { defineMatrixConfig, defineMatrixEnv, loadMatrixConfig, normalizeMatrixConfig } from '../../src/config/index.js'
-import { assertMatrixConfig } from '../../src/config/schema.js'
+import { assertMatrixConfig, matrixConfigSchema } from '../../src/config/schema.js'
 import { runExecutionPlan as executePlan } from '../../src/execution/exec.js'
 import { createExecutionPlan } from '../../src/execution/plan.js'
 import { createMatrixRuntime } from '../../src/runtime/snapshot.js'
@@ -115,6 +116,61 @@ async function buildVite(cwd: string, source: string, options: MatrixUnpluginOpt
     throw new Error('Expected a JavaScript output chunk')
   return chunk.code
 }
+
+describe('product envSchema', () => {
+  it('loads a product-only declaration without absorbing sibling schemas or applying defaults during normalization', async () => {
+    const cwd = await workspace()
+    const schema = {
+      VITE_PORT: { type: 'number', default: 3000 },
+    }
+    const raw = {
+      projects: {
+        web: {
+          targets: { build: 'vite build' },
+        },
+      },
+      products: {
+        app: {
+          envSchema: schema,
+          $env: {
+            qa: {
+              env: { VITE_PORT: '4200' },
+            },
+          },
+          variants: { web: 'web' },
+        },
+        other: {
+          envSchema: {
+            VITE_LABEL: { type: 'string', default: 'other' },
+          },
+          variants: { web: 'web' },
+        },
+      },
+    }
+    await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
+    const loaded = await loadMatrixConfig({ cwd, envName: 'qa' })
+    expect(loaded.config.envSchema).toBeUndefined()
+    expect(loaded.products.app?.envSchema).toEqual(schema)
+    expect(loaded.products.app?.env).toEqual({ VITE_PORT: '4200' })
+    expect(loaded.products.other?.envSchema).toEqual(raw.products.other.envSchema)
+    expect(loaded.products.other?.env).toBeUndefined()
+  })
+
+  it.each([
+    { type: 'boolean', default: true },
+    { type: 'string', default: 'private-invalid-marker' },
+  ] as const)('parses each scope independently but rejects root redeclarations in a complete config', async (field) => {
+    const raw = config()
+    raw.products.app!.envSchema = { VITE_ENABLED: field }
+    expect(v.safeParse(matrixConfigSchema, raw)).toMatchObject({ success: true, output: raw })
+    const message = 'products.app.envSchema.VITE_ENABLED redeclares root envSchema.VITE_ENABLED; use env or $env to override values'
+    expect(() => assertMatrixConfig(raw)).toThrow(message)
+    expect(() => normalizeMatrixConfig(raw)).toThrow(message)
+    const cwd = await workspace()
+    await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
+    await expect(loadMatrixConfig({ cwd })).rejects.toThrow(message)
+  })
+})
 
 describe('root envSchema', () => {
   it('resolves defaults and final overrides, preserving runtime types and raw env strings', { timeout: processTestTimeout }, async () => {
@@ -335,10 +391,16 @@ describe('root envSchema', () => {
     {
       NODE_ENV: { type: 'string' },
     },
-  ])('rejects invalid schema declarations', (schema) => {
+  ])('rejects invalid schema declarations in either scope', (schema) => {
     expect(() => assertMatrixConfig({
       ...config(),
       envSchema: schema,
+    })).toThrow()
+    expect(() => assertMatrixConfig({
+      projects: {},
+      products: {
+        app: { envSchema: schema, variants: {} },
+      },
     })).toThrow()
   })
 

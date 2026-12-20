@@ -34,6 +34,7 @@ export async function generateProjectTypes(batches: TypeBatch[], options: {
       if (!containsPath(batch.root, declaration.cwd) || !containsPath(batch.root, output))
         throw new ProjectTypePreparationError(new Error(`Cannot establish Matrix type output ownership for project ${batch.project}: host root ${declaration.cwd} and output ${output} must stay within project.root ${batch.root}. Set project.root to the actual shared host project directory; use project.configFile to reference a configuration stored elsewhere.`), batch.project, batch.task)
       declaration.typeProjectRoot = batch.root
+      declaration.typeSource = `${batch.project} (${batch.task})`
       declaration.output = output
       if (batch.publish)
         outputsToWrite.add(output)

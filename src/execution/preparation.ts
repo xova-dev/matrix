@@ -1,10 +1,11 @@
 import type { loadMatrixConfig } from '../config/index.js'
 import type { PreparedTypeContract } from '../typegen/coordination.js'
+import type { TypeHost } from '../typegen/prepare.js'
 import type { TypeBatch } from '../typegen/project.js'
 import type { ExecutionPlan, ExecutionTask, ProjectPreparation } from '../types.js'
 import type { ExecutionSession } from './session.js'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
-import { MATRIX_ENV_SCHEMA_KEY, readEnvSchema, serializeEnvSchema } from '../config/env-schema.js'
+import { MATRIX_ENV_SCHEMA_KEY, plannedEnvSchema, readEnvSchema } from '../config/env-schema.js'
 import { executionContextKey } from '../product/context.js'
 import { MATRIX_TYPE_CONTRACT_KEY, preparedTypeDeclaration } from '../typegen/coordination.js'
 import { matrixTypeEnvKeys } from '../typegen/generate.js'
@@ -36,7 +37,8 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
       // Both entry points derive collection from the selected type owners.
       // Native preparation still owns its inputs, but owns no type outputs.
       const affected = new Set([...selected].filter(name =>
-        loaded.projects[name]!.typegen !== false && (!task || task.target === 'dev' || task.target === 'build')))
+        loaded.projects[name]!.typegen !== false && (!task || task.target === 'dev' || task.target === 'build'
+          || (task.target === 'dist' && plan.productSchemas))))
       const roots = new Map<string, string>()
       for (const [name, project] of Object.entries(loaded.projects)) {
         if (selected.has(name))
@@ -58,19 +60,27 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
       }
       else {
         // Discovery must follow input preparation, including generated host configs.
-        // Only expand a selected automatic owner if it really has a supported host.
+        const discoverHost = (name: string): Promise<TypeHost | undefined> => {
+          const project = loaded.projects[name]!
+          return findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
+        }
+        const dist = task?.target === 'dist'
         if (task) {
           await activate(selectedPreparation)
-          const project = loaded.projects[task.project]!
-          if (!await findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)) {
+          if (!dist && !await discoverHost(task.project))
             return
-          }
         }
-        // Unrelated roots are relevant only once host collection is required.
         if (affected.size) {
-          for (const [name, project] of Object.entries(loaded.projects)) {
-            if (project.typegen !== false && !roots.has(name))
-              roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+          // Only projects with consumers can contribute a declaration. Resolve
+          // their physical roots before comparing aliases or nested owners.
+          for (const product of Object.values(loaded.products)) {
+            for (const { project: name } of Object.values(product.variants)) {
+              const project = loaded.projects[name]!
+              if (project.typegen !== false && !roots.has(name)) {
+                const directory = resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)
+                roots.set(name, await resolveFuturePath(directory, dist ? 'candidate' : 'owner'))
+              }
+            }
           }
         }
         let expanded = true
@@ -85,6 +95,22 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
             }
           }
         }
+        // A dist command can start a host directly, even when only a sibling
+        // sharing this physical type owner declares additional fields.
+        if (dist) {
+          const extendsSchema = Object.values(loaded.products).some(product => plan.productSchemas?.has(product.key)
+            && Object.values(product.variants).some(variant => affected.has(variant.project)))
+          if (!extendsSchema || !await discoverHost(task.project))
+            return
+          // Only participants now need verified ownership. Recheck their
+          // configured paths, not the provisional identities used for grouping.
+          for (const name of affected) {
+            if (!selected.has(name)) {
+              const project = loaded.projects[name]!
+              roots.set(name, await resolveFuturePath(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)))
+            }
+          }
+        }
         // Native projects still have a preparation lifecycle, but never join type ownership.
         const visited = new Set([
           ...affected,
@@ -94,8 +120,9 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         ])
         const batches: TypeBatch[] = []
         const contract: PreparedTypeContract = { strict: false, declarations: [] }
-        const serializedSchema = serializeEnvSchema(loaded.config.envSchema)
-        const envSchema = readEnvSchema({ [MATRIX_ENV_SCHEMA_KEY]: serializedSchema })
+        const activeSchema = task && readEnvSchema({
+          [MATRIX_ENV_SCHEMA_KEY]: plannedEnvSchema(plan, task.product),
+        })
         for (const projectName of visited) {
           const project = loaded.projects[projectName]!
           const root = roots.get(projectName)!
@@ -104,7 +131,12 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
             // Explicit native preparation stays within the selected products.
             if (project.typegen === false && !productNames?.includes(product.key))
               continue
-            for (const variant of Object.values(product.variants).filter(variant => variant.project === projectName)) {
+            const variants = Object.values(product.variants).filter(variant => variant.project === projectName)
+            if (!variants.length)
+              continue
+            const serializedSchema = plannedEnvSchema(plan, product.key)
+            const envSchema = readEnvSchema({ [MATRIX_ENV_SCHEMA_KEY]: serializedSchema })
+            for (const variant of variants) {
               for (const targetName of ['dev', 'build'] as const) {
                 const id = `${product.key}:${variant.id}:${targetName}`
                 try {
@@ -121,7 +153,7 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
                     await activate(projectPreparation(planInput, projectName, { id, env }))
                   if (project.typegen === false)
                     continue
-                  const host = await findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
+                  const host = await discoverHost(projectName)
                   const generic = [
                     {
                       cwd: root,
@@ -175,7 +207,10 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
             ...(onOutput
               ? { onOutput }
               : {}),
-            onDeclaration: declaration => contract.declarations.push(preparedTypeDeclaration(declaration)),
+            onDeclaration: (declaration) => {
+              if (activeSchema)
+                contract.declarations.push(preparedTypeDeclaration(declaration, activeSchema))
+            },
           }), signal)
         }
         if (task) {
