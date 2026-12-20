@@ -166,6 +166,27 @@ describe('matrix unplugin', () => {
     expect(complete).not.toContain('rootDir')
   })
 
+  it('accepts a root-only contract from a pre-product-schema CLI and still validates values', async () => {
+    const project = await projectDirectory()
+    const filename = await resolveFuturePath(path.join(project, output))
+    vi.stubEnv(MATRIX_ENV_SCHEMA_KEY, '{"MAIN_VITE_ENABLED":{"type":"boolean","optional":false}}')
+    vi.stubEnv(MATRIX_TYPE_CONTRACT_KEY, JSON.stringify({
+      strict: true,
+      declarations: [
+        {
+          output: filename,
+          keys: ['MAIN_VITE_ENABLED'],
+          signature: '["",["MAIN_VITE_","MATRIX_","__MATRIX_"],[["MAIN_VITE_ENABLED",{"type":"boolean","optional":false}]],false]',
+        },
+      ],
+    }))
+    vi.stubEnv('MAIN_VITE_ENABLED', 'false')
+    await hostRunner('vite config', project, { types: true })()
+    await expect(access(filename)).rejects.toMatchObject({ code: 'ENOENT' })
+    vi.stubEnv('MAIN_VITE_ENABLED', 'invalid')
+    await expect(hostRunner('vite config', project, { types: true })()).rejects.toThrow('Invalid environment field MAIN_VITE_ENABLED')
+  })
+
   it('rejects prepared-contract conflicts during configuration without replacing declarations', async () => {
     const project = await projectDirectory()
     const shared = {

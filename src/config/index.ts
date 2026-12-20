@@ -154,13 +154,11 @@ export interface NormalizedMatrixConfig {
 export function normalizeMatrixConfig(raw: MatrixConfig): NormalizedMatrixConfig {
   if (raw.envSchema !== undefined)
     assertEnvSchema(raw.envSchema)
-  for (const [name, product] of Object.entries(raw.products)) {
-    if (product.envSchema !== undefined) {
-      assertEnvSchema(product.envSchema)
-      if (raw.envSchema)
-        assertProductEnvKeys(name, product.envSchema, raw.envSchema)
-    }
+  for (const { envSchema } of Object.values(raw.products)) {
+    if (envSchema !== undefined)
+      assertEnvSchema(envSchema)
   }
+  assertProductEnvKeys(raw)
   return normalizeParsedConfig(raw)
 }
 

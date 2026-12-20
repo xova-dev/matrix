@@ -25,7 +25,10 @@ export async function resolveFuturePath(filename: string, mode: 'owner' | 'candi
     }
     catch (error) {
       const code = (error as NodeJS.ErrnoException).code
-      if (code !== 'ENOENT' && code !== 'ENOTDIR')
+      // Keep resolving ancestors so a blocked candidate below a physical alias
+      // still joins its owner. Actual ownership must reject the same failure.
+      const blockedCandidate = mode === 'candidate' && (code === 'EACCES' || code === 'ELOOP')
+      if (code !== 'ENOENT' && code !== 'ENOTDIR' && !blockedCandidate)
         throw error
       if (mode === 'owner') {
         const info = await lstat(current).catch((failure: NodeJS.ErrnoException) => {

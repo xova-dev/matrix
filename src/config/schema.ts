@@ -81,11 +81,19 @@ export function assertEnvSchema(value: unknown): EnvSchema {
   return value as EnvSchema
 }
 
+interface EnvScope { envSchema?: EnvSchema | undefined }
+
 /** A product may set a root field's value, but cannot replace its declaration. */
-export function assertProductEnvKeys(product: string, schema: EnvSchema, root: EnvSchema): void {
-  for (const key of Object.keys(schema)) {
-    if (Object.hasOwn(root, key))
-      throw new Error(`products.${product}.envSchema.${key} redeclares root envSchema.${key}; use env or $env to override values`)
+export function assertProductEnvKeys({ envSchema: root, products }: EnvScope & { products: Record<string, EnvScope> }): void {
+  if (!root)
+    return
+  for (const [name, { envSchema }] of Object.entries(products)) {
+    if (!envSchema)
+      continue
+    for (const key of Object.keys(envSchema)) {
+      if (Object.hasOwn(root, key))
+        throw new Error(`products.${name}.envSchema.${key} redeclares root envSchema.${key}; use env or $env to override values`)
+    }
   }
 }
 
@@ -202,7 +210,9 @@ const product = v.object({
   suffixes: v.optional(v.record(v.string(), suffix)),
   variants: v.record(v.string(), variant),
 })
-const config = v.object({
+
+/** Composable configuration shape. Use assertMatrixConfig to check root/product conflicts. */
+export const matrixConfigSchema = v.object({
   targetLabels,
   envSchema,
   suffixes: v.optional(v.record(v.string(), suffix)),
@@ -218,18 +228,9 @@ const config = v.object({
   })),
 })
 
-/** Runtime schema used to validate a loaded Matrix configuration. */
-export const matrixConfigSchema = v.pipe(config, v.transform((value) => {
-  if (value.envSchema) {
-    for (const [name, product] of Object.entries(value.products)) {
-      if (product.envSchema)
-        assertProductEnvKeys(name, product.envSchema, value.envSchema)
-    }
-  }
-  return value
-}))
-
-/** Validates a configuration and throws a Valibot error when it is malformed. */
+/** Parses the configuration and rejects product declarations of root environment fields. */
 export function assertMatrixConfig(value: unknown): v.InferOutput<typeof matrixConfigSchema> {
-  return v.parse(matrixConfigSchema, value)
+  const config = v.parse(matrixConfigSchema, value)
+  assertProductEnvKeys(config)
+  return config
 }

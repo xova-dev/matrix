@@ -343,8 +343,13 @@ unchanged declarations, host-native env access, and identical Matrix runtime
 fields with and without inlining. A separate configuration-resolution test covers
 added aliases of prepared fields, invalid or missing schema values, schema drift
 and reserved declarations without repeating these rejections per inline mode.
+The Vite adapter accepts the prior CLI's root-only contract. Coordination tests
+check that a sibling's typed fields require a guard-aware plugin and cannot be
+downgraded by dropping the late-value guard.
 Product schema type cases cover inline and split `satisfies ProductConfig`
 configurations, enum defaults, value overrides and root-key redeclarations.
+Packed consumers compose the public object schema with `pick`, `omit` and
+`partial`; full-config validation checks conflicts on loading and normalization.
 Real Vite cases switch products and run direct `dist` in both orders, comparing
 shared declarations and checking each product’s runtime values independently.
 They also cover numeric normalization in unselected host configs, a schema-free
@@ -425,8 +430,9 @@ rejection of overlapping continuous contexts. Regressions cover completed-servic
 directory release, draining surviving POSIX descendants before dependent preparation,
 unrelated invalid roots in native custom/build targets with default host discovery,
 unchanged `dist` exit status and single preparation/target execution when an
-unrelated product adds a schema alongside a referenced dangling root or a
-host config generated only at build time,
+unrelated product adds a schema alongside a dangling, inaccessible or looping
+root or a host config generated only at build time, strict rejection of blocked
+owners nested under physical aliases (permission tests require non-root POSIX),
 explicit prepare/build/dev with `typegen: false` and an unrelated dangling root
 (ordered arrays, selected-product A → B → A contexts, no type publication,
 and preparation failure stopping subsequent steps and contexts),

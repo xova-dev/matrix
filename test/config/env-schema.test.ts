@@ -5,11 +5,12 @@ import os from 'node:os'
 import { runInNewContext } from 'node:vm'
 import path from 'pathe'
 import { rollup } from 'rollup'
+import * as v from 'valibot'
 import { build } from 'vite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MATRIX_ENV_SCHEMA_KEY, serializeEnvSchema } from '../../src/config/env-schema.js'
 import { defineMatrixConfig, defineMatrixEnv, loadMatrixConfig, normalizeMatrixConfig } from '../../src/config/index.js'
-import { assertMatrixConfig } from '../../src/config/schema.js'
+import { assertMatrixConfig, matrixConfigSchema } from '../../src/config/schema.js'
 import { runExecutionPlan as executePlan } from '../../src/execution/exec.js'
 import { createExecutionPlan } from '../../src/execution/plan.js'
 import { createMatrixRuntime } from '../../src/runtime/snapshot.js'
@@ -158,12 +159,16 @@ describe('product envSchema', () => {
   it.each([
     { type: 'boolean', default: true },
     { type: 'string', default: 'private-invalid-marker' },
-  ] as const)('rejects even an identical root declaration during parsing and direct normalization', (field) => {
+  ] as const)('parses each scope independently but rejects root redeclarations in a complete config', async (field) => {
     const raw = config()
     raw.products.app!.envSchema = { VITE_ENABLED: field }
+    expect(v.safeParse(matrixConfigSchema, raw)).toMatchObject({ success: true, output: raw })
     const message = 'products.app.envSchema.VITE_ENABLED redeclares root envSchema.VITE_ENABLED; use env or $env to override values'
     expect(() => assertMatrixConfig(raw)).toThrow(message)
     expect(() => normalizeMatrixConfig(raw)).toThrow(message)
+    const cwd = await workspace()
+    await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify(raw)}`)
+    await expect(loadMatrixConfig({ cwd })).rejects.toThrow(message)
   })
 })
 

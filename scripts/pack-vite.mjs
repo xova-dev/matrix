@@ -122,6 +122,20 @@ function fixture(root, tarball, { name, version, electron }, compatibility) {
       },
     } satisfies Product
   `)
+  write(root, 'check-schema.ts', `
+    import { matrixConfigSchema } from '@xova/matrix'
+    import * as v from 'valibot'
+    const products = v.pick(matrixConfigSchema, ['products'])
+    const withoutProducts = v.omit(matrixConfigSchema, ['products'])
+    const patch = v.partial(matrixConfigSchema)
+    const selected: v.InferOutput<typeof products> = { products: {} }
+    const remaining: v.InferOutput<typeof withoutProducts> = { projects: {} }
+    const update: v.InferOutput<typeof patch> = {}
+    // @ts-expect-error The selected shape must not retain unrelated fields.
+    selected.projects
+    // @ts-expect-error The omitted key must not remain in the output.
+    remaining.products
+  `)
   write(root, 'check-products.ts', `
     import { defineMatrixConfig, type ProductConfig, type VariantConfig } from '@xova/matrix'
     import { projects, type Product } from './shared.js'
@@ -482,6 +496,8 @@ export function writeViteWorkspace(tarball, root, compatibility) {
     '  - "electron-*"',
     'autoInstallPeers: false',
     'resolvePeersFromWorkspaceRoot: false',
+    // Compose the installed schema with Matrix's own Valibot dependency.
+    'publicHoistPattern: [valibot]',
     'allowBuilds:',
     '  "@swc/core": false',
     '  electron: false',
