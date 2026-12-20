@@ -73,14 +73,14 @@ async function verifyPreparation(previous, products, target) {
   const current = runs.slice(previous)
   assert.ok(current.length > 0, 'Each invocation establishes its own inputs')
   if (target === 'dist') {
-    assert.deepEqual(current.map(run => `${run.product}:${run.target}`), products.map(product => `${product}:dist`))
-    return runs.length
+    const restored = current.filter((run, index) => run.target === 'dist' && current[index - 1]?.target === 'build')
+    assert.deepEqual(restored.map(run => run.product), products, 'Restore each packaging context after shared collection')
   }
   for (const name of ['alpha', 'beta']) {
     for (const mode of ['dev', 'build'])
       assert.ok(current.some(run => run.product === name && run.target === mode), `Missing ${name}/${mode} preparation`)
   }
-  assert.equal(current.at(-1).product, products[0], 'Restore the active product after shared collection')
+  assert.equal(current.at(-1).product, products.at(-1), 'Restore the active product after shared collection')
   assert.equal(current.at(-1).target, target, 'Restore the active host mode after shared collection')
   return runs.length
 }

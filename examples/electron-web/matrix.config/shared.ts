@@ -50,7 +50,7 @@ export const projects = {
     targets: {
       dev: 'node dev.mjs',
       build: desktopBuild,
-      dist: desktopBuild,
+      dist: { ...desktopBuild, typegen: true },
     },
   },
 } satisfies MatrixConfig['projects']
