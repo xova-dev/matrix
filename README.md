@@ -8,7 +8,7 @@ English · [简体中文](README.zh-CN.md)
 
 ## Run an existing app
 
-This example uses an existing Vite app at `apps/web`. From the workspace root with Node.js 22.18.0 or later, install Matrix as a development dependency.
+This example uses an existing Vite app at `apps/web`. Matrix requires Node.js 22.22.0 or later. Upgrade older Node.js installations before installing Matrix as a development dependency at the workspace root.
 
 ```sh
 pnpm add -Dw @xova/matrix

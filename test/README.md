@@ -29,7 +29,7 @@ The [CI workflow](../.github/workflows/ci.yml) calls the shared CI entry. After 
 | OS      | Node    | Checks                                                            |
 | ------- | ------- | ----------------------------------------------------------------- |
 | Ubuntu  | 24.x    | Complete Vitest suite and full packed host compatibility          |
-| Ubuntu  | 22.18.0 | Complete Vitest suite and platform packed smoke at the Node floor |
+| Ubuntu  | 22.22.0 | Complete Vitest suite and platform packed smoke at the Node floor |
 | Windows | 24.x    | Complete Vitest suite and platform packed CLI/Vite smoke          |
 
 Documentation-only changes run lint, product wiring checks and relevant
@@ -98,7 +98,7 @@ All profiles select versions from the same exact-version manifest:
 | -------- | ---------------------- | ----------------- | ----------------- | ----------------- | --------------------- | --------------- |
 | package  | Latest pinned (1)      | Latest pinned (1) | Latest pinned (1) | Latest pinned (1) | 1                     | 5               |
 | platform | Latest pinned Vite (1) | —                 | —                 | —                 | —                     | 1               |
-| full     | 8                      | 6                 | 2                 | 6                 | 4                     | 26              |
+| full     | 8                      | 8                 | 2                 | 6                 | 4                     | 28              |
 
 Counts exclude the shared CLI-only consumer and Nuxt consumers: full has two endpoints, package has the latest pinned endpoint (native and mixed checks share each installation). Platform installs no Nuxt or Electron consumer. Native Vite checks reuse each Vite consumer's installation. First/last refer to the pinned
 manifest, not a dynamically fetched registry version. Support ranges do not
@@ -189,12 +189,12 @@ CLI shutdown and IPC preparation retain their separate lifecycle contracts.
 consumers. The publication workflow supplies the already packed candidate and runs the package profile; it never repacks during that check. Host versions coexist in pnpm workspaces with automatic peer
 installation and workspace-root peer resolution disabled.
 
-| Host    | Version lines                                               | Pinned versions | Runner                   |
-| ------- | ----------------------------------------------------------- | --------------: | ------------------------ |
-| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.6; 7.0.0 / 7.3.8; 8.0.0 / 8.4.0 |               8 | `scripts/pack-vite.mjs`  |
-| Rollup  | 2.68.0 / 2.80.0; 3.0.0 / 3.30.0; 4.0.0 / 4.68.8             |               6 | `scripts/pack-hosts.mjs` |
-| Webpack | 5.100.1 / 5.113.0                                           |               2 | `scripts/pack-hosts.mjs` |
-| esbuild | 0.12.0; 0.14.0 / 0.14.54; 0.19.0 / 0.19.12; 0.28.2          |               6 | `scripts/pack-hosts.mjs` |
+| Host    | Version lines                                                  | Pinned versions | Runner                   |
+| ------- | -------------------------------------------------------------- | --------------: | ------------------------ |
+| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.6; 7.0.0 / 7.3.8; 8.0.0 / 8.4.0    |               8 | `scripts/pack-vite.mjs`  |
+| Rollup  | 2.68.0 / 2.80.0; 3.0.0 / 3.30.0; 4.0.0 / 4.68.8; 5.0.0 / 5.1.0 |               8 | `scripts/pack-hosts.mjs` |
+| Webpack | 5.100.1 / 5.113.0                                              |               2 | `scripts/pack-hosts.mjs` |
+| esbuild | 0.12.0; 0.14.0 / 0.14.54; 0.19.0 / 0.19.12; 0.28.2             |               6 | `scripts/pack-hosts.mjs` |
 
 Every version selected by a profile runs its row's checks below. A dash means that the check
 is outside this package matrix; it is not a compatibility claim.
@@ -211,6 +211,8 @@ is outside this package matrix; it is not a compatibility claim.
 | Direct-write build diagnostic                             | —    | Yes                        | —                         |
 | Generated declarations                                    | Yes  | Yes                        | Scope isolation           |
 | Application startup                                       | —    | —                          | —                         |
+
+Rollup consumers also execute default and scoped virtual modules together and check that their public fields and generated declarations stay separate.
 
 The shared typecheck baseline is TypeScript 5.9.3, `@types/node` 22.18.0,
 ES2022, ESNext modules, Bundler resolution, `strict: true`, and

@@ -18,7 +18,7 @@ export default defineConfig({
   },
   format: ['esm'],
   platform: 'node',
-  target: 'node22.18',
+  target: 'node22.22',
   fixedExtension: false,
   outDir: 'dist',
   dts: true,
