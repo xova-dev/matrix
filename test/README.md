@@ -321,6 +321,8 @@ then run `pnpm check` and `pnpm test:pack`. Change OS/Node jobs once in
 
 `execution/doctor.test.ts` covers filesystem-only host config validation, invalid
 explicit paths, ambiguous discovery, selection priority, and host-free projects.
+It checks that non-`dist` target `typegen` warnings point to each declaration
+once, including variant overrides but not inherited copies.
 `typegen/prepare-types.test.ts` groups discovery by host: all six JS/TS extensions,
 explicit-only extensionless selection, unrecognized names, host conflicts,
 ambiguity, root-only discovery and Nuxt/electron-vite/Vite priority.
@@ -358,7 +360,9 @@ with shared, unrelated and empty product schemas.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
 `typegen/shared-contract.test.ts` covers contention, a real Vite dev server
 (POSIX only), and `dist` collection with variant overrides, project opt-outs
-and schema-based defaults. Packaging-only targets can skip host loading even
+and schema-based defaults. Explicit collection accepts a host config generated
+by preparation and stops before the command if the config is still absent.
+Packaging-only targets can skip host loading even
 when a product sharing the project extends the schema. With a root-only schema,
 real electron-vite builds compare full Main, Preload and Renderer declarations
 across cold `dist`, `prepare`, finite `dev`, `build`, single-product `dist` and
