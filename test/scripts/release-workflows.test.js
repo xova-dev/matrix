@@ -48,7 +48,7 @@ it('checks source, then tests installed consumers on the Linux host, Node floor 
     expect(command).toContain('test/scripts/release-workflows.test.js')
   expect(config.checks.matrix.include).toEqual([
     { 'os': 'ubuntu-latest', 'node-version': '24.x', 'profile': 'full' },
-    { 'os': 'ubuntu-latest', 'node-version': '22.18.0', 'profile': 'platform' },
+    { 'os': 'ubuntu-latest', 'node-version': '22.22.0', 'profile': 'platform' },
     { 'os': 'windows-latest', 'node-version': '24.x', 'profile': 'platform' },
   ])
   expect(config.checks.matrix.command).toMatch(/^pnpm test && .*pnpm test:pack --profile "\$XOVA_MATRIX_PROFILE"$/)

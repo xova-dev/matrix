@@ -32,7 +32,7 @@
       "command": "pnpm test && TMPDIR=\"$RUNNER_TEMP\" TEMP=\"$RUNNER_TEMP\" TMP=\"$RUNNER_TEMP\" pnpm test:pack --profile \"$XOVA_MATRIX_PROFILE\"",
       "include": [
         { "os": "ubuntu-latest", "node-version": "24.x", "profile": "full" },
-        { "os": "ubuntu-latest", "node-version": "22.18.0", "profile": "platform" },
+        { "os": "ubuntu-latest", "node-version": "22.22.0", "profile": "platform" },
         { "os": "windows-latest", "node-version": "24.x", "profile": "platform" }
       ],
       "cache": {

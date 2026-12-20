@@ -46,7 +46,12 @@ export async function verifyHostCompatibility(tarball, root, compatibility, conc
       },
       products: {
         app: {
-          env: { APP_LABEL: 'fixture', PRIVATE_SECRET: 'PRIVATE_SENTINEL' },
+          env: {
+            APP_LABEL: 'fixture',
+            MAIN_CHANNEL: 'desktop',
+            PRELOAD_BRIDGE: 'ipc',
+            PRIVATE_SECRET: 'PRIVATE_SENTINEL',
+          },
           variants: { app: 'app' },
         },
       },
@@ -56,6 +61,13 @@ export async function verifyHostCompatibility(tarball, root, compatibility, conc
       'if (matrix.isDevelopment) void import("./dev-only.js")',
       'export const value = [matrix.config.enabled, matrix.config.limit, matrix.config.label,',
       '  Object.isFrozen(matrix), Object.isFrozen(matrix.product), Object.isFrozen(matrix.config)]',
+      ...host === 'rollup'
+        ? [
+            'import { matrix as main } from "virtual:matrix/runtime/main"',
+            'import { matrix as preload } from "virtual:matrix/runtime/preload"',
+            'export const scopes = [main.config.channel, preload.config.bridge, main.config, preload.config]',
+          ]
+        : [],
     ].join('\n'))
     write(cwd, 'dev-only.js', 'console.log("DEV_ONLY_SENTINEL")')
     write(cwd, 'check.ts', [

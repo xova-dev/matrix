@@ -19,7 +19,11 @@ async function build(entry, out, inline) {
     const { rollup } = await import('rollup')
     const bundle = await rollup({
       input: entry,
-      plugins: [plugin],
+      plugins: [
+        plugin,
+        matrix({ scope: 'main', envPrefix: 'MAIN_', inline }),
+        matrix({ scope: 'preload', envPrefix: 'PRELOAD_', inline }),
+      ],
     })
     try {
       await bundle.write({
@@ -84,6 +88,14 @@ for (const inline of [true, false]) {
   assert.deepEqual(host === 'webpack'
     ? built.default.value
     : built.value, [false, 3, 'fixture', true, true, true])
+  if (host === 'rollup') {
+    assert.deepEqual(built.scopes, [
+      'desktop',
+      'ipc',
+      { channel: 'desktop' },
+      { bridge: 'ipc' },
+    ])
+  }
   const files = await readdir(out)
   const code = (await Promise.all(files.map(file => readFile(path.join(out, file), 'utf8')))).join('\n')
   assert.doesNotMatch(code, /PRIVATE_SENTINEL/)
@@ -99,3 +111,17 @@ const declaration = await readFile(path.join(root, '.matrix/types/matrix-runtime
 assert.match(declaration, /readonly enabled: boolean/)
 assert.match(declaration, /readonly limit: number/)
 assert.doesNotMatch(declaration, /PRIVATE_SENTINEL|APP_PRIVATE/)
+if (host === 'rollup') {
+  assert.doesNotMatch(declaration, /readonly (channel|bridge):/)
+  for (const scope of ['main', 'preload']) {
+    const scoped = await readFile(path.join(root, `.matrix/types/matrix-runtime-${scope}.d.ts`), 'utf8')
+    assert.ok(scoped.includes(`virtual:matrix/runtime/${scope}`))
+    assert.match(scoped, scope === 'main'
+      ? /readonly channel: string/
+      : /readonly bridge: string/)
+    assert.doesNotMatch(scoped, scope === 'main'
+      ? /readonly bridge:/
+      : /readonly channel:/)
+    assert.doesNotMatch(scoped, /readonly (enabled|limit|label):|PRIVATE_SENTINEL/)
+  }
+}

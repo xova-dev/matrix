@@ -94,7 +94,7 @@ Linux 的按需图形验收需要显示服务器，可使用 `xvfb-run --auto-se
 
 ## CI 边界
 
-- 默认 Ubuntu / Node 24 运行完整宿主包验收，Ubuntu / Node 22.18.0 与 Windows / Node 24 运行 CLI/Vite 平台 smoke；三个组合均跑完整 Matrix 单测。
+- 默认 Ubuntu / Node 24 运行完整宿主包验收，Ubuntu / Node 22.22.0 与 Windows / Node 24 运行 CLI/Vite 平台 smoke；三个组合均跑完整 Matrix 单测。
 - Linux full 保留 electron-vite 配置、类型和虚拟模块验收；真实 Electron 开发、构建和应用启动只通过现有 `pnpm test:electron-web` 按需运行，不再是默认 CI 或发布门禁。
 - POSIX 信号回调／超时强杀测试在 Linux 和本地 macOS 运行；Windows 保留取消、进程终止、后续任务不执行等可观察结果。macOS 无默认 CI 实机证据，不因此宣称平台等价。
 - 本例不验证安装器、自动更新、签名／公证、移动端或多产品并行打包。GitHub runner 的实际结果才是该平台验收依据。
