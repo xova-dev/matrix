@@ -362,6 +362,66 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     expect(await declaration(cwd)).toBe(prepared)
   })
 
+  it('lets a variant opt into shared dist without schemas or active preparation', async () => {
+    const cwd = await workspace()
+    await writeFile('matrix.config.mjs', `export default {
+      projects: { web: {
+        prepare: 'node prepare.mjs',
+        targets: { dist: { command: 'node build.mjs', typegen: false } },
+      } },
+      products: {
+        alpha: { variants: { web: { project: 'web', targets: { dist: { typegen: true, prepare: false } } } } },
+        beta: { env: { APP_BETA: 'beta-only' }, variants: { web: 'web' } },
+      },
+    }`)
+    await writeFile('prepare.mjs', `if (process.env.MATRIX_TARGET === 'dist') throw new Error('unexpected dist preparation')`)
+    await runCli(['dist', 'alpha'])
+    expect(await declaration(cwd)).toContain('readonly beta?: string')
+    expect(await runtime(cwd, 'alpha')).toEqual({ product: 'alpha', web: {} })
+  })
+
+  it.each(['target', 'variant', 'native'])('skips host loading despite a shared product schema with %s opt-out', async (scenario) => {
+    await workspace()
+    await writeFile('vite.config.mjs', `throw new Error('packaging must not load the host')`)
+    await writeFile('prepare.mjs', `import { appendFileSync } from 'node:fs'; appendFileSync('trace', process.env.MATRIX_PRODUCT_KEY + ':' + process.env.MATRIX_TARGET + ';')`)
+    const web = scenario === 'variant'
+      ? {
+          project: 'web',
+          targets: {
+            dist: { typegen: false },
+          },
+        }
+      : 'web'
+    await writeFile('matrix.config.mjs', `export default ${JSON.stringify({
+      projects: {
+        web: {
+          typegen: scenario === 'native'
+            ? false
+            : undefined,
+          prepare: 'node prepare.mjs',
+          targets: {
+            dist: { command: 'node -v', typegen: scenario !== 'target' },
+            preview: { command: 'node -v', typegen: true },
+          },
+        },
+      },
+      products: {
+        alpha: {
+          envSchema: {
+            APP_LIMIT: { type: 'number', default: 1 },
+          },
+          variants: { web },
+        },
+        beta: {
+          variants: { web },
+        },
+      },
+    })}`)
+    await runCli(['dist', '-p', 'beta', '-p', 'alpha'])
+    await runCli(['preview', 'alpha'])
+    expect(await readFile('trace', 'utf8')).toBe('beta:dist;alpha:dist;alpha:preview;')
+  })
+
   it.each(['unrelated', 'empty'])('skips extra dist preparation for an %s product schema', async (scenario) => {
     await workspace()
     await mkdir('other')
@@ -369,6 +429,9 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     await writeFile('web/vite.config.mjs', 'throw new Error("dist must not load this host")')
     await writeFile('web/prepare.mjs', `import { appendFileSync } from 'node:fs'; appendFileSync('trace', process.env.MATRIX_TARGET + ';')`)
     await writeFile('matrix.config.mjs', `export default ${JSON.stringify({
+      envSchema: {
+        VITE_SHARED: { type: 'string', default: 'root' },
+      },
       projects: {
         web: {
           root: 'web',
@@ -574,7 +637,7 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     })
   })
 
-  it('keeps all three real electron-vite scope contracts across shared-product builds', async () => {
+  it('keeps real electron-vite scope contracts across cold dist, dev, build and both packaging orders', async () => {
     const cwd = await workspace()
     await rm(path.join(cwd, 'node_modules'))
     await mkdir(path.join(cwd, 'node_modules'))
@@ -593,27 +656,48 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
       await symlink(await realpath(fileURLToPath(new URL(`../../examples/electron-web/node_modules/${name}`, import.meta.url))), path.join(cwd, 'node_modules', name), 'junction')
     await rm(path.join(cwd, 'vite.config.mjs'))
     await writeFile(path.join(cwd, 'matrix.config.mjs'), `export default ${JSON.stringify({
+      envSchema: {
+        VITE_SHARED: { type: 'string' },
+        MAIN_VITE_COUNT: { type: 'number' },
+      },
       env: { VITE_SHARED: 'shared-value', MAIN_VITE_MAIN_ONLY: 'main-private-value', PRELOAD_VITE_PRELOAD_ONLY: 'preload-private-value' },
       projects: {
         desktop: {
-          targets: { build: 'node build.mjs' },
+          prepare: 'node prepare.mjs',
+          targets: {
+            dev: { command: 'node build.mjs', continuous: false },
+            build: 'node build.mjs',
+            dist: { command: 'node build.mjs', typegen: true },
+          },
         },
       },
       products: Object.fromEntries(['alpha', 'beta'].map(product => [
         product,
         {
-          env: { [`VITE_${product.toUpperCase()}`]: `${product}-private-value` },
+          env: {
+            [`VITE_${product.toUpperCase()}`]: `${product}-private-value`,
+            MAIN_VITE_COUNT: product === 'alpha'
+              ? 1
+              : 2,
+          },
           variants: { desktop: 'desktop' },
         },
       ])),
     })}`)
-    await writeFile(path.join(cwd, 'build.mjs'), 'import { build } from "electron-vite"; await build();')
+    await writeFile('prepare.mjs', `import { writeFileSync } from 'node:fs'; writeFileSync('active', process.env.MATRIX_PRODUCT_KEY + ':' + process.env.MATRIX_TARGET)`)
+    await writeFile('build.mjs', `
+      import assert from 'node:assert/strict';
+      import { readFileSync } from 'node:fs';
+      import { build } from 'electron-vite';
+      assert.equal(readFileSync('active', 'utf8'), process.env.MATRIX_PRODUCT_KEY + ':' + process.env.MATRIX_TARGET);
+      await build();
+    `)
     for (const scope of ['main', 'preload', 'renderer']) {
       await writeFile(path.join(cwd, `${scope}-entry.ts`), `
         import { matrix } from 'virtual:matrix/runtime${scope === 'renderer'
           ? ''
           : `/${scope}`}';
-        console.log(JSON.stringify({ product: matrix.product.key, config: matrix.config }));
+        console.log(JSON.stringify({ product: matrix.product.key, target: matrix.target, config: matrix.config }));
       `)
     }
     await writeFile(path.join(cwd, 'index.html'), '<script type="module" src="/renderer-entry.ts"></script>')
@@ -636,21 +720,51 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     `)
     const files = ['matrix-runtime-main.d.ts', 'matrix-runtime-preload.d.ts', 'matrix-runtime.d.ts']
     const types = () => Promise.all(files.map(file => readFile(path.join(cwd, '.matrix/types', file), 'utf8')))
-    await runCli(['prepare', 'alpha'])
+    const run = (target: string, ...products: string[]) => runCli([
+      target,
+      ...products.flatMap(product => ['-p', product]),
+      '-e',
+      'production',
+    ])
+    await run('dist', 'alpha')
+    const cold = await types()
+    await verifyBundle('alpha', 'dist')
+    await run('prepare', 'alpha')
     const prepared = await types()
+    expect(cold).toEqual(prepared)
     for (const contract of prepared) {
+      expect(contract).toContain('readonly VITE_SHARED: string')
+      expect(contract).toContain('readonly VITE_ALPHA?: string')
       expect(contract).toContain('readonly alpha?: string')
       expect(contract).toContain('readonly beta?: string')
       expect(contract).not.toContain('private-value')
     }
+    expect(prepared[0]).toContain('readonly MAIN_VITE_COUNT?: string')
+    expect(prepared[0]).toContain('readonly count: number')
     expect(prepared[0]).toContain('readonly mainOnly: string')
     expect(prepared[0]).not.toMatch(/preloadOnly|PRELOAD_VITE/)
     expect(prepared[1]).toContain('readonly preloadOnly: string')
     expect(prepared[1]).not.toMatch(/mainOnly|MAIN_VITE/)
     expect(prepared[2]).not.toMatch(/mainOnly|preloadOnly|MAIN_VITE|PRELOAD_VITE/)
-    for (const product of ['alpha', 'beta']) {
-      await runCli(['build', product])
+    for (const [target, ...products] of [
+      ['dev', 'alpha'],
+      ['build', 'alpha'],
+      ['dist', 'alpha'],
+      ['prepare', 'alpha'],
+      ['build', 'beta'],
+      ['dist', 'beta'],
+      ['dist', 'alpha', 'beta'],
+      ['dist', 'beta', 'alpha'],
+    ] as const) {
+      await run(target, ...products)
       expect(await types()).toEqual(prepared)
+      if (target !== 'prepare') {
+        for (const product of products)
+          await verifyBundle(product, target)
+      }
+    }
+
+    async function verifyBundle(product: string, target: string) {
       for (const scope of ['main', 'preload']) {
         const directory = path.join(cwd, `out-${product}`, scope)
         const entry = (await readdir(directory)).find(file => /\.(?:cjs|m?js)$/.test(file))!
@@ -659,7 +773,19 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
         ], { cwd })
         expect(JSON.parse(stdout.trim())).toEqual({
           product,
-          config: { shared: 'shared-value', [product]: `${product}-private-value`, [`${scope}Only`]: `${scope}-private-value` },
+          target,
+          config: {
+            shared: 'shared-value',
+            [product]: `${product}-private-value`,
+            [`${scope}Only`]: `${scope}-private-value`,
+            ...(scope === 'main'
+              ? {
+                  count: product === 'alpha'
+                    ? 1
+                    : 2,
+                }
+              : {}),
+          },
         })
       }
       const assets = path.join(cwd, `out-${product}/renderer/assets`)
@@ -669,6 +795,7 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
         ? 'beta'
         : 'alpha'}-private-value`)
       expect(renderer).not.toMatch(/main-private-value|preload-private-value/)
+      await rm(path.join(cwd, `out-${product}`), { recursive: true })
     }
   })
 

@@ -245,6 +245,9 @@ export function createExecutionPlan(input: CreateExecutionPlanInput): ExecutionP
         project: variant.project,
         projectRoot,
         target: targetName,
+        ...(targetName === 'dist' && target.typegen !== undefined
+          ? { typegen: target.typegen }
+          : {}),
         name: identity.name,
         slug: identity.slug,
         ...(identity.appId

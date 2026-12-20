@@ -36,9 +36,10 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         : (productNames ?? []).flatMap(name => Object.values(loaded.products[name]!.variants).map(variant => variant.project)))
       // Both entry points derive collection from the selected type owners.
       // Native preparation still owns its inputs, but owns no type outputs.
+      const dist = task?.target === 'dist'
       const affected = new Set([...selected].filter(name =>
         loaded.projects[name]!.typegen !== false && (!task || task.target === 'dev' || task.target === 'build'
-          || (task.target === 'dist' && plan.productSchemas))))
+          || (dist && (task.typegen ?? plan.productSchemas)))))
       const roots = new Map<string, string>()
       for (const [name, project] of Object.entries(loaded.projects)) {
         if (selected.has(name))
@@ -64,10 +65,11 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
           const project = loaded.projects[name]!
           return findTypeHost(resolveFilesystemPath(loaded.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot), project.configFile, signal, project.configHost)
         }
-        const dist = task?.target === 'dist'
+        // Only legacy dist needs to check related schemas before host discovery.
+        const schemaDriven = dist && task.typegen === undefined
         if (task) {
           await activate(selectedPreparation)
-          if (!dist && !await discoverHost(task.project))
+          if (!schemaDriven && !await discoverHost(task.project))
             return
         }
         if (affected.size) {
@@ -97,11 +99,13 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         }
         // A dist command can start a host directly, even when only a sibling
         // sharing this physical type owner declares additional fields.
-        if (dist) {
+        if (schemaDriven) {
           const extendsSchema = Object.values(loaded.products).some(product => plan.productSchemas?.has(product.key)
             && Object.values(product.variants).some(variant => affected.has(variant.project)))
           if (!extendsSchema || !await discoverHost(task.project))
             return
+        }
+        if (dist) {
           // Only participants now need verified ownership. Recheck their
           // configured paths, not the provisional identities used for grouping.
           for (const name of affected) {
