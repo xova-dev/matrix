@@ -365,8 +365,10 @@ by preparation and stops before the command if the config is still absent.
 Packaging-only targets can skip host loading even
 when a product sharing the project extends the schema. With a root-only schema,
 real electron-vite builds compare full Main, Preload and Renderer declarations
-across cold `dist`, `prepare`, finite `dev`, `build`, single-product `dist` and
-both product orders. The tests check restored inputs, execute Main and Preload
+in two independent workspaces. One keeps `prepare` → finite `dev` → `build` →
+`dist` → `prepare` and the switch to the second product together. The other
+runs cold `dist`, `prepare` and both multi-product orders without resetting
+state. The tests check restored inputs, execute Main and Preload
 bundles and inspect Renderer assets for product and scope isolation. They do not
 launch Electron or replace app acceptance.
 Cross-product legacy aliases retain each active product's value while sharing

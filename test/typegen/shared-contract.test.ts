@@ -663,7 +663,30 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
     })
   })
 
-  it('keeps real electron-vite scope contracts across cold dist, dev, build and both packaging orders', async () => {
+  // Keep each stateful sequence together, with five real builds per workflow budget.
+  it.each([
+    {
+      scenario: 'single-product lifecycle',
+      steps: [
+        ['prepare', 'alpha'],
+        ['dev', 'alpha'],
+        ['build', 'alpha'],
+        ['dist', 'alpha'],
+        ['prepare', 'alpha'],
+        ['build', 'beta'],
+        ['dist', 'beta'],
+      ],
+    },
+    {
+      scenario: 'cold dist and both packaging orders',
+      steps: [
+        ['dist', 'alpha'],
+        ['prepare', 'alpha'],
+        ['dist', 'alpha', 'beta'],
+        ['dist', 'beta', 'alpha'],
+      ],
+    },
+  ] as const)('keeps real electron-vite scope contracts across $scenario', async ({ steps }) => {
     const cwd = await workspace()
     await rm(path.join(cwd, 'node_modules'))
     await mkdir(path.join(cwd, 'node_modules'))
@@ -745,45 +768,35 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
       };
     `)
     const files = ['matrix-runtime-main.d.ts', 'matrix-runtime-preload.d.ts', 'matrix-runtime.d.ts']
-    const types = () => Promise.all(files.map(file => readFile(path.join(cwd, '.matrix/types', file), 'utf8')))
-    const run = (target: string, ...products: string[]) => runCli([
-      target,
-      ...products.flatMap(product => ['-p', product]),
-      '-e',
-      'production',
-    ])
-    await run('dist', 'alpha')
-    const cold = await types()
-    await verifyBundle('alpha', 'dist')
-    await run('prepare', 'alpha')
-    const prepared = await types()
-    expect(cold).toEqual(prepared)
-    for (const contract of prepared) {
-      expect(contract).toContain('readonly VITE_SHARED: string')
-      expect(contract).toContain('readonly VITE_ALPHA?: string')
-      expect(contract).toContain('readonly alpha?: string')
-      expect(contract).toContain('readonly beta?: string')
-      expect(contract).not.toContain('private-value')
-    }
-    expect(prepared[0]).toContain('readonly MAIN_VITE_COUNT?: string')
-    expect(prepared[0]).toContain('readonly count: number')
-    expect(prepared[0]).toContain('readonly mainOnly: string')
-    expect(prepared[0]).not.toMatch(/preloadOnly|PRELOAD_VITE/)
-    expect(prepared[1]).toContain('readonly preloadOnly: string')
-    expect(prepared[1]).not.toMatch(/mainOnly|MAIN_VITE/)
-    expect(prepared[2]).not.toMatch(/mainOnly|preloadOnly|MAIN_VITE|PRELOAD_VITE/)
-    for (const [target, ...products] of [
-      ['dev', 'alpha'],
-      ['build', 'alpha'],
-      ['dist', 'alpha'],
-      ['prepare', 'alpha'],
-      ['build', 'beta'],
-      ['dist', 'beta'],
-      ['dist', 'alpha', 'beta'],
-      ['dist', 'beta', 'alpha'],
-    ] as const) {
-      await run(target, ...products)
-      expect(await types()).toEqual(prepared)
+    let baseline: string[] | undefined
+    for (const [target, ...products] of steps) {
+      await runCli([
+        target,
+        ...products.flatMap(product => ['-p', product]),
+        '-e',
+        'production',
+      ])
+      const types = await Promise.all(files.map(file => readFile(path.join(cwd, '.matrix/types', file), 'utf8')))
+      if (baseline) {
+        expect(types).toEqual(baseline)
+      }
+      else {
+        for (const contract of types) {
+          expect(contract).toContain('readonly VITE_SHARED: string')
+          expect(contract).toContain('readonly VITE_ALPHA?: string')
+          expect(contract).toContain('readonly alpha?: string')
+          expect(contract).toContain('readonly beta?: string')
+          expect(contract).not.toContain('private-value')
+        }
+        expect(types[0]).toContain('readonly MAIN_VITE_COUNT?: string')
+        expect(types[0]).toContain('readonly count: number')
+        expect(types[0]).toContain('readonly mainOnly: string')
+        expect(types[0]).not.toMatch(/preloadOnly|PRELOAD_VITE/)
+        expect(types[1]).toContain('readonly preloadOnly: string')
+        expect(types[1]).not.toMatch(/mainOnly|MAIN_VITE/)
+        expect(types[2]).not.toMatch(/mainOnly|preloadOnly|MAIN_VITE|PRELOAD_VITE/)
+        baseline = types
+      }
       if (target !== 'prepare') {
         for (const product of products)
           await verifyBundle(product, target)
