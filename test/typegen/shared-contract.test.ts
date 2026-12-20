@@ -22,6 +22,11 @@ const cli = new URL('../../src/cli/index.ts', import.meta.url).href
 beforeEach((ctx) => {
   testExecution.begin(ctx.signal)
   vi.stubEnv('VITEST', undefined)
+  // Inherited public keys can override fixture values or add fields to another product.
+  for (const key of Object.keys(process.env)) {
+    if (/^(?:APP_|ADMIN_|VITE_|MAIN_VITE_|PRELOAD_VITE_|RENDERER_VITE_)/.test(key))
+      vi.stubEnv(key, undefined)
+  }
 })
 
 afterEach(async () => {
@@ -153,13 +158,6 @@ async function workspace(conditional = false, admin = false): Promise<string> {
 
 async function productSchemaWorkspace(betaEnv: Record<string, string> = { APP_QUOTA: '7' }): Promise<string> {
   const cwd = await workspace()
-  for (const key of [
-    'APP_SHARED',
-    'APP_ENABLED',
-    'APP_LIMIT',
-    'APP_QUOTA',
-  ])
-    vi.stubEnv(key, undefined)
   await rm(path.join(cwd, 'matrix.config.mjs'))
   const directory = path.join(cwd, 'matrix.config')
   await mkdir(directory)
@@ -319,8 +317,6 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
 
   it.each(['root', 'product'])('normalizes valid %s numbers in every shared host context', async (scope) => {
     const cwd = await workspace()
-    vi.stubEnv('APP_LIMIT', undefined)
-    vi.stubEnv('APP_EXTRA', undefined)
     await mkdir('extra')
     await writeFile('extra/.env', 'APP_EXTRA=present')
     await writeFile('vite.config.mjs', `
@@ -467,7 +463,6 @@ describe('shared project declaration contract', { timeout: workflowTestTimeout }
 
   it.each(['web', 'alias'])('builds Beta without Alpha’s required field and keeps shared types on direct dist (%s)', async (owner) => {
     const cwd = await workspace()
-    vi.stubEnv('APP_LIMIT', undefined)
     await symlink(cwd, 'linked-project', 'junction')
     await writeFile('matrix.config.mjs', `export default {
       projects: {

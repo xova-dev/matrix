@@ -356,10 +356,15 @@ They also cover numeric normalization in unselected host configs, a schema-free
 consumer building without a sibling's required value, and `dist` preparation
 with shared, unrelated and empty product schemas.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
-`typegen/shared-contract.test.ts` covers shared-contract lifecycle, dev/build
-contexts, contention, and active-product runtime isolation, including a real Vite
-dev server (POSIX only) and electron-vite scope builds. Electron bundles are
-checked without launching Electron; these tests do not replace app acceptance.
+`typegen/shared-contract.test.ts` covers contention, a real Vite dev server
+(POSIX only), and `dist` collection with variant overrides, project opt-outs
+and schema-based defaults. Packaging-only targets can skip host loading even
+when a product sharing the project extends the schema. With a root-only schema,
+real electron-vite builds compare full Main, Preload and Renderer declarations
+across cold `dist`, `prepare`, finite `dev`, `build`, single-product `dist` and
+both product orders. The tests check restored inputs, execute Main and Preload
+bundles and inspect Renderer assets for product and scope isolation. They do not
+launch Electron or replace app acceptance.
 Cross-product legacy aliases retain each active product's value while sharing
 unchanged declarations. Runtime snapshot tests also cover schema defaults,
 current-value precedence and optional omission under the prepared exposure limit.
