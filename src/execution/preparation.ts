@@ -69,8 +69,11 @@ export function createPreparation(loaded: LoadedConfig, plan: ExecutionPlan, pro
         const schemaDriven = dist && task.typegen === undefined
         if (task) {
           await activate(selectedPreparation)
-          if (!schemaDriven && !await discoverHost(task.project))
+          if (!schemaDriven && !await discoverHost(task.project)) {
+            if (dist && task.typegen === true)
+              throw new Error(`No host config found after preparation for ${task.project} with dist.typegen: true. Set project.configFile or disable shared collection with dist.typegen: false.`)
             return
+          }
         }
         if (affected.size) {
           // Only projects with consumers can contribute a declaration. Resolve
