@@ -1,4 +1,4 @@
-import type { CreateExecutionPlanInput, MatrixConfig } from '../types.js'
+import type { CreateExecutionPlanInput, MatrixConfig, TargetOverride } from '../types.js'
 import { stat } from 'node:fs/promises'
 import { MATRIX_DEFAULTS } from '../config/defaults.js'
 import { findTypeHost } from '../typegen/prepare.js'
@@ -34,7 +34,22 @@ function targetFieldPath(input: DoctorInput, product: string, variant: string, t
 export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = []
   const planErrors = new Map<string, Diagnostic>()
+  // Inspect declarations, not the merged targets inherited by every variant.
+  function checkTypegen(subject: string, source: string, targets: Record<string, TargetOverride>): void {
+    for (const [name, target] of Object.entries(targets)) {
+      if (name !== 'dist' && typeof target === 'object' && !Array.isArray(target) && target.typegen !== undefined) {
+        diagnostics.push({
+          severity: 'warning',
+          subject,
+          path: `${source}.targets.${name}.typegen`,
+          message: 'Target typegen only applies to dist and is ignored here.',
+          suggestion: 'Remove typegen from this target or configure it on dist.',
+        })
+      }
+    }
+  }
   for (const [name, project] of Object.entries(input.projects)) {
+    checkTypegen(name, `projects.${name}`, input.config.projects[name]!.targets)
     const root = resolveFilesystemPath(input.cwd, project.root ?? MATRIX_DEFAULTS.projectRoot)
     try {
       if (!(await stat(root)).isDirectory()) {
@@ -77,6 +92,9 @@ export async function diagnoseWorkspace(input: DoctorInput): Promise<Diagnostic[
 
   for (const [productName, product] of Object.entries(input.products)) {
     for (const [variantName, variant] of Object.entries(product.variants)) {
+      const raw = input.config.products[productName]!.variants[variantName]
+      if (typeof raw === 'object' && raw.targets)
+        checkTypegen(`${productName}:${variantName}`, `products.${productName}.variants.${variantName}`, raw.targets)
       for (const [targetName, target] of Object.entries(variant.targets)) {
         const subject = [productName, variantName, targetName].join(':')
         const fieldPath = (field: string): string => targetFieldPath(input, productName, variantName, targetName, field)

@@ -321,6 +321,8 @@ then run `pnpm check` and `pnpm test:pack`. Change OS/Node jobs once in
 
 `execution/doctor.test.ts` covers filesystem-only host config validation, invalid
 explicit paths, ambiguous discovery, selection priority, and host-free projects.
+It checks that non-`dist` target `typegen` warnings point to each declaration
+once, including variant overrides but not inherited copies.
 `typegen/prepare-types.test.ts` groups discovery by host: all six JS/TS extensions,
 explicit-only extensionless selection, unrecognized names, host conflicts,
 ambiguity, root-only discovery and Nuxt/electron-vite/Vite priority.
@@ -356,10 +358,19 @@ They also cover numeric normalization in unselected host configs, a schema-free
 consumer building without a sibling's required value, and `dist` preparation
 with shared, unrelated and empty product schemas.
 `typegen/prepare-types.test.ts` covers multi-product merge and scope preparation.
-`typegen/shared-contract.test.ts` covers shared-contract lifecycle, dev/build
-contexts, contention, and active-product runtime isolation, including a real Vite
-dev server (POSIX only) and electron-vite scope builds. Electron bundles are
-checked without launching Electron; these tests do not replace app acceptance.
+`typegen/shared-contract.test.ts` covers contention, a real Vite dev server
+(POSIX only), and `dist` collection with variant overrides, project opt-outs
+and schema-based defaults. Explicit collection accepts a host config generated
+by preparation and stops before the command if the config is still absent.
+Packaging-only targets can skip host loading even
+when a product sharing the project extends the schema. With a root-only schema,
+real electron-vite builds compare full Main, Preload and Renderer declarations
+in two independent workspaces. One keeps `prepare` → finite `dev` → `build` →
+`dist` → `prepare` and the switch to the second product together. The other
+runs cold `dist`, `prepare` and both multi-product orders without resetting
+state. The tests check restored inputs, execute Main and Preload
+bundles and inspect Renderer assets for product and scope isolation. They do not
+launch Electron or replace app acceptance.
 Cross-product legacy aliases retain each active product's value while sharing
 unchanged declarations. Runtime snapshot tests also cover schema defaults,
 current-value precedence and optional omission under the prepared exposure limit.

@@ -57,6 +57,8 @@ export interface CommandTarget {
   command: string | string[]
   /** Set false to skip this project's preparation for this target. */
   prepare?: boolean
+  /** For dist only: collect shared host types, skip collection, or omit for schema-based detection. */
+  typegen?: boolean
   /** Whether the command keeps running after it starts. Defaults from the target name. */
   continuous?: boolean
   /** Node.js runtime mode passed to the target process. */
@@ -245,6 +247,8 @@ export interface ExecutionTask {
   projectRoot: string
   /** Target name. */
   target: string
+  /** Explicit shared type collection policy for dist. */
+  typegen?: boolean
   /** Resolved display name. */
   name: string
   /** Resolved slug. */

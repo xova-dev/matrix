@@ -80,7 +80,7 @@ pnpm test:electron-web
 3. 同一次 `dist` 按 Beta → Alpha 顺序打包 staging。命令结束后，分别从两个产品的产物目录启动 unpacked 应用，核对 Electron 应用名、应用标识、Web 页面以及运行时解码的图标文件摘要，确保两张图标不同。
 4. 在临时项目中移走 Beta 的图标，执行 `matrix dist -p alpha -p beta`。核对非零退出状态、Alpha 成功和 Beta 失败的摘要，确认没有 Beta production 产物，并在失败后实际启动已交付的 Alpha production 应用。恢复图标后再单独执行 Beta 的 production `build` 并启动。
 5. 各次启动检查三端产品身份、目标、环境、API、布尔值和数字；两个 scope 的同名 `scopeValue` 分别为字符串和数字，并检查专属字段不串端。故意注入错误的宿主环境，确认打包资源不被后续环境污染。
-6. `dev` 和 `build` 检查共享项目按产品／宿主上下文准备并恢复当前上下文；`dist` 检查实际准备顺序。每次调用后用 TypeScript 和真实生成声明检查 main/preload，关闭 `skipLibCheck`，不使用虚拟模块 paths 补丁。两份模块声明同时加载时应正确区分字段类型。
+6. Desktop 的 `dist` 直接构建，设置 `typegen: true`。与 `dev`、`build` 一样，验证共享收集后恢复当前产品和目标，再用 TypeScript 检查 main/preload 声明，关闭 `skipLibCheck`，不使用虚拟模块 paths 补丁。两份模块声明同时加载时应正确区分字段类型。
 
 `check:config` 独立检查 `matrix.config/index.ts` 及其导入的模块；`check:types` 使用 TypeScript 7 检查 main/preload 的实际生成声明，包括 `acceptance/scopes.ts` 中的字段隔离、标量类型与只读反例。首次运行只需 `pnpm run prepare:projects`，不必启动开发或构建。scope 仍仅定义在 `electron.vite.config.ts` 中；该宿主配置由真实 electron-vite 构建验证。prepare 会执行配置代码和配置钩子，但不会启动 Electron 或开发服务器。
 

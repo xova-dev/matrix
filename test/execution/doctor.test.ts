@@ -120,6 +120,47 @@ describe('static doctor', () => {
     expect(await diagnoseWorkspace(input(raw, cwd))).toEqual([])
   })
 
+  it('warns once per non-dist typegen declaration, not per inheriting variant', async () => {
+    const cwd = await workspace()
+    const diagnostics = await diagnoseWorkspace(input({
+      projects: {
+        web: {
+          targets: {
+            build: { command: 'build', typegen: false },
+            dist: { command: 'pack', typegen: true },
+          },
+        },
+      },
+      products: {
+        alpha: {
+          variants: {
+            inherited: 'web',
+            custom: {
+              project: 'web',
+              targets: {
+                build: { typegen: true },
+                preview: { command: 'preview', typegen: false },
+                dist: { typegen: false },
+              },
+            },
+          },
+        },
+        beta: {
+          variants: { inherited: 'web' },
+        },
+      },
+    }, cwd))
+    expect(diagnostics.map(item => item.path)).toEqual([
+      'projects.web.targets.build.typegen',
+      'products.alpha.variants.custom.targets.build.typegen',
+      'products.alpha.variants.custom.targets.preview.typegen',
+    ])
+    for (const item of diagnostics) {
+      expect(item.severity).toBe('warning')
+      expect(item.suggestion).toContain('dist')
+    }
+  })
+
   it('aggregates project and cleanup errors without changing files', async () => {
     const cwd = await workspace()
     await writeFile(path.join(cwd, 'not-a-directory'), 'keep')

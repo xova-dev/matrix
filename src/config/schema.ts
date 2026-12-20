@@ -144,6 +144,7 @@ const target = v.union([
   v.object({
     command,
     prepare: v.optional(v.boolean()),
+    typegen: v.optional(v.boolean()),
     continuous: v.optional(v.boolean()),
     nodeEnv: v.optional(v.picklist(['development', 'production', 'test'])),
     readyWhen: v.optional(v.object({
@@ -162,6 +163,7 @@ const targetOverride = v.union([
   v.object({
     command: v.optional(command),
     prepare: v.optional(v.boolean()),
+    typegen: v.optional(v.boolean()),
     continuous: v.optional(v.boolean()),
     nodeEnv: v.optional(v.picklist(['development', 'production', 'test'])),
     readyWhen: v.optional(v.object({
