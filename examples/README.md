@@ -72,10 +72,6 @@ Example URLs are public dummy data, not secrets.
   This is not a default CI or publication gate; Linux full retains electron-vite
   configuration/types/virtual-module checks without launching the application.
 
-The exact `semver@5.7.2` and `semver@6.3.1` trust-policy exceptions preserve
-dependencies from the former Electron npm lockfile. They do not exempt all semver
-versions; remove them when those old versions leave the dependency graph.
-
 Adapter syntax conformance remains in `test/`; examples are not another copy of
 the complete adapter test matrix. Local success does not establish cross-platform
 acceptance, interactive TTY usability, signing or installer behavior.

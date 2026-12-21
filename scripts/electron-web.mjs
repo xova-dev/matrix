@@ -68,7 +68,7 @@ async function prepareLockedConsumer(tarball) {
   delete workspace.catalog
   await writeFile(path.join(consumer, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
   await writeFile(path.join(consumer, 'pnpm-lock.yaml'), stringify(lock))
-  // Preserve the same supply-chain policy and exact approved exceptions.
+  // Preserve the workspace supply-chain policy.
   await writeFile(path.join(consumer, 'pnpm-workspace.yaml'), stringify(workspace))
 }
 

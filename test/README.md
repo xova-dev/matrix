@@ -191,9 +191,9 @@ installation and workspace-root peer resolution disabled.
 
 | Host    | Version lines                                                  | Pinned versions | Runner                   |
 | ------- | -------------------------------------------------------------- | --------------: | ------------------------ |
-| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.6; 7.0.0 / 7.3.8; 8.0.0 / 8.4.0    |               8 | `scripts/pack-vite.mjs`  |
+| Vite    | 5.1.0 / 5.4.21; 6.0.0 / 6.4.6; 7.0.0 / 7.3.8; 8.0.0 / 8.4.4    |               8 | `scripts/pack-vite.mjs`  |
 | Rollup  | 2.68.0 / 2.80.0; 3.0.0 / 3.30.0; 4.0.0 / 4.68.8; 5.0.0 / 5.1.0 |               8 | `scripts/pack-hosts.mjs` |
-| Webpack | 5.100.1 / 5.113.0                                              |               2 | `scripts/pack-hosts.mjs` |
+| Webpack | 5.100.1 / 5.114.1                                              |               2 | `scripts/pack-hosts.mjs` |
 | esbuild | 0.12.0; 0.14.0 / 0.14.54; 0.19.0 / 0.19.12; 0.28.2             |               6 | `scripts/pack-hosts.mjs` |
 
 Every version selected by a profile runs its row's checks below. A dash means that the check
@@ -216,15 +216,15 @@ Rollup consumers also execute default and scoped virtual modules together and ch
 
 The shared typecheck baseline is TypeScript 5.9.3, `@types/node` 22.18.0,
 ES2022, ESNext modules, Bundler resolution, `strict: true`, and
-`skipLibCheck: false`. The latest standalone Vite consumer uses TypeScript 7.0.2
-and `@types/node` 26.6.11 with the same strict options. This tests declarations,
+`skipLibCheck: false`. The latest standalone Vite consumer uses TypeScript 7.1.2
+and `@types/node` 26.6.12 with the same strict options. This tests declarations,
 not the Node 26 runtime. A separate CLI-only consumer installs none of the five
 hosts and verifies exports, configuration isolation, preparation, doctor, and
 process shutdown.
 
 ### Native host integration
 
-`scripts/pack-nuxt.mjs` runs one mixed SSR/Layer production chain per Nuxt endpoint (4.0.3 and 4.7.0). It covers repeated Layer/application Module registration, custom `srcDir`, scope/output, cross-product optional declarations, late Nuxt hooks and two product builds. Alpha uses generated types; Beta explicitly combines `project.typegen: false` with Module `types: false`, retaining the shared prepared contract. Both builds include local, installed-package and controlled HTTP remote Layers, and verify emitted Layer values and product/private isolation. Actual client/server Vite pipelines must expose identical snapshots/prefixes; value/prefix divergence still needs real build rejection. Preparation remains config-only, without compiling the app or starting a Vite server.
+`scripts/pack-nuxt.mjs` runs one mixed SSR/Layer production chain per Nuxt endpoint (4.0.3 and 4.7.1). It covers repeated Layer/application Module registration, custom `srcDir`, scope/output, cross-product optional declarations, late Nuxt hooks and two product builds. Alpha uses generated types; Beta explicitly combines `project.typegen: false` with Module `types: false`, retaining the shared prepared contract. Both builds include local, installed-package and controlled HTTP remote Layers, and verify emitted Layer values and product/private isolation. Actual client/server Vite pipelines must expose identical snapshots/prefixes; value/prefix divergence still needs real build rejection. Preparation remains config-only, without compiling the app or starting a Vite server.
 
 The main fixture explicitly declares its application `rootDir`. A standalone native reproduction with a `.ts` root config, custom `srcDir` and object-exported HTTP Layer observed Nuxt 4.0.3 change the default `rootDir` to its remote cache on repeated same-process `loadNuxt` calls, even with `ready: false` and no Matrix Module. Nuxt 4.6.3 retained the application root in that reproduction. This suite verifies the explicit-root combination; it does not certify the affected default-root combination or fix upstream config caching.
 
@@ -261,7 +261,7 @@ that explicit prepare and automatic collection do not load the host before the
 native build command. Existing enhanced fixtures run unchanged before this path.
 
 Full retains both Nuxt endpoints: 4.0.3 (the tested lower
-bound) and 4.7.0 (a representative later minor), with exact pins and vue-tsc in
+bound) and 4.7.1 (a representative later minor), with exact pins and vue-tsc in
 `compatibility-matrix.json`. The historical 4.0.3 fixture pins its compatible
 `@nuxt/cli` to 3.27.0 instead of installing the later CLI's incompatible schema
 peer; later Nuxt consumers explicitly supply their required Rolldown peer rather
@@ -297,7 +297,7 @@ Full runs these combinations with `@swc/core` 1.16.13 installed; it does not dow
 | 2.3.0         | 5.1.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
 | 3.1.0         | 6.0.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
 | 5.0.0         | 7.0.0 | 44.11.6  | Three-context preparation, plugin types, scope isolation |
-| 6.0.0         | 8.4.0 | 45.5.0   | Three-context preparation, plugin types, scope isolation |
+| 6.0.0         | 8.4.4 | 45.8.2   | Three-context preparation, plugin types, scope isolation |
 
 `pnpm test:electron-web` separately tests real development, builds, and
 application startup using the locked
