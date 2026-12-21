@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/xova-dev/matrix/compare/v0.5.0...v0.6.0) (2026-12-21)
+
+### ⚠ BREAKING CHANGES
+
+* **rollup:** Matrix now requires Node.js >=22.22.0. Upgrade older Node.js installations before updating Matrix.
+
+### Features
+
+* **cli:** plan and package multiple products in selection order ([#16](https://github.com/xova-dev/matrix/issues/16)) ([6848fc2](https://github.com/xova-dev/matrix/commit/6848fc2d52e4814d9c5095d2402b608a98f374c8)), closes [#10](https://github.com/xova-dev/matrix/issues/10)
+* **config:** improve type inference for split product configs ([#14](https://github.com/xova-dev/matrix/issues/14)) ([a6cb808](https://github.com/xova-dev/matrix/commit/a6cb8087c7f92407a37031e3cddb2c29179d664d)), closes [#11](https://github.com/xova-dev/matrix/issues/11)
+* **docs:** migrate to Docus and deploy docs to Cloudflare Workers ([887cdc0](https://github.com/xova-dev/matrix/commit/887cdc0f064fa02318fbcca001c87b79d7d38ae5))
+* **rollup:** support Rollup 5 and require Node.js 22.22.0 ([#20](https://github.com/xova-dev/matrix/issues/20))
+* support additive product-level env schemas ([#17](https://github.com/xova-dev/matrix/issues/17)) ([129e658](https://github.com/xova-dev/matrix/commit/129e65843137e7b2102f1e5b8c7a1e8ab800844a)), closes [#13](https://github.com/xova-dev/matrix/issues/13)
+
+### Bug Fixes
+
+* **docs:** serve raw Markdown with a UTF-8 charset ([4f7dafd](https://github.com/xova-dev/matrix/commit/4f7dafd2bab0dd9c266a15c241cb3a2241942d0a))
+* **execution:** drain processes independently and handle Nuxt startup cancellation ([bcc0e0b](https://github.com/xova-dev/matrix/commit/bcc0e0b03d18bfa8125c0d585740ffa82a699402))
+* **test:** drain Windows Matrix dev before rebuilding Nuxt consumers ([#23](https://github.com/xova-dev/matrix/issues/23)) ([ce3cb70](https://github.com/xova-dev/matrix/commit/ce3cb706cf1bd45d398563e6ef9f04e8050b5629))
+* **typegen:** reuse shared declarations for opt-in dist builds ([#19](https://github.com/xova-dev/matrix/issues/19)) ([ed55354](https://github.com/xova-dev/matrix/commit/ed5535430e307f865ab05f19c44001ac6af20331)), closes [#18](https://github.com/xova-dev/matrix/issues/18)
+
 ## [0.5.0](https://github.com/xova-dev/matrix/compare/v0.4.1...v0.5.0) (2026-11-29)
 
 ### Features
