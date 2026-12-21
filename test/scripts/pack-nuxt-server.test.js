@@ -140,6 +140,61 @@ it('verifies a real HTTP service and finishes its owned teardown before returnin
     expect(await readFile(path.join(cwd, 'closed'), 'utf8')).toBe('yes')
 })
 
+it('drains Matrix dev via IPC before building in the same workspace', async () => {
+  const cwd = await temporaryDirectory('matrix-dev-build-')
+  await writeFile(path.join(cwd, 'matrix.config.json'), JSON.stringify({
+    projects: {
+      web: {
+        typegen: false,
+        targets: { dev: 'node service.mjs', build: 'node build.mjs' },
+      },
+    },
+    products: {
+      alpha: {
+        variants: { web: 'web' },
+      },
+    },
+  }))
+  await writeFile(path.join(cwd, 'service.mjs'), fixture)
+  await writeFile(path.join(cwd, 'build.mjs'), `
+    import { writeFileSync } from 'node:fs'
+    writeFileSync('built', process.env.MATRIX_PRODUCT_KEY)
+  `)
+  const cli = new URL('../../src/cli/index.ts', import.meta.url).href
+  await writeFile(path.join(cwd, 'cli.mjs'), `
+    import { registerHooks } from 'node:module'
+    registerHooks({ resolve(specifier, context, next) {
+      try { return next(specifier, context) }
+      catch (error) {
+        if (error.code !== 'ERR_MODULE_NOT_FOUND' || !specifier.endsWith('.js')) throw error
+        return next(specifier.slice(0, -3) + '.ts', context)
+      }
+    } })
+    const { runCli } = await import(${JSON.stringify(cli)})
+    await runCli()
+  `)
+  const args = ['--experimental-transform-types', 'cli.mjs']
+  await withServer(process.execPath, [...args, 'dev', 'alpha'], {
+    cwd,
+    interruptCli: true,
+  }, async ({ body }) => expect(body).toBe('ready'), {}, startProcess)
+  await assertExited(cwd)
+  await execa(process.execPath, [...args, 'build', 'alpha'], { cwd, timeout: 30_000 })
+  expect(await readFile(path.join(cwd, 'built'), 'utf8')).toBe('alpha')
+}, 150_000)
+
+it('rejects a failed Matrix interrupt even when the server closes', async () => {
+  const cwd = await temporaryDirectory('matrix-dev-failure-')
+  await writeFile(path.join(cwd, 'service.mjs'), `${fixture}
+    process.on('SIGINT', () => process.exit(7))
+  `)
+  await expect(withServer(process.execPath, ['service.mjs'], {
+    cwd,
+    interruptCli: true,
+  }, async ({ body }) => expect(body).toBe('ready'), deadlines, startProcess)).rejects.toThrow('did not confirm SIGINT cancellation (7)')
+  await assertExited(cwd)
+})
+
 it('bounds readiness HTTP waits without entering verification', async () => {
   let verified = false
   const { cwd, operation } = await service('startup', async () => verified = true, { ...deadlines, startup: 1500 })
