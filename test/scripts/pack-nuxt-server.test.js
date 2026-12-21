@@ -46,7 +46,9 @@ const fixture = `
     server.closeAllConnections()
     server.close(() => process.exit(0))
   })
-  if (mode === 'descendant') {
+  if (mode === 'descendant' || mode === 'ignore-interrupt') {
+    if (mode === 'ignore-interrupt')
+      process.on('SIGINT', () => writeFileSync('interrupted', String(process.pid)))
     const child = spawn(process.execPath, ['--input-type=module', '-e', \`
       import { writeFileSync } from 'node:fs'
       process.on('SIGTERM', () => {})
@@ -54,7 +56,9 @@ const fixture = `
       process.send('ready')
       setInterval(() => {}, 1000)
     \`], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
-    child.once('message', () => server.listen(Number(process.env.PORT), '127.0.0.1'))
+    child.once('message', message => {
+      if (message === 'ready') server.listen(Number(process.env.PORT), '127.0.0.1')
+    })
     process.on('SIGTERM', () => process.exit(0))
   } else {
     server.listen(Number(process.env.PORT), '127.0.0.1')
@@ -104,6 +108,7 @@ async function service(mode = 'normal', verify = async () => {}, limits = deadli
   const operation = withServer(process.execPath, ['service.mjs'], {
     cwd,
     label: 'fixture service',
+    interruptCli: mode === 'ignore-interrupt',
     env: { SERVICE_MODE: mode },
     timing: {
       timings: createPackageTimings(),
@@ -117,7 +122,7 @@ async function service(mode = 'normal', verify = async () => {}, limits = deadli
 async function assertExited(cwd, names = ['root']) {
   for (const name of names) {
     const pid = Number(await readFile(path.join(cwd, `${name}.pid`), 'utf8'))
-    expect(() => process.kill(pid, 0)).toThrow()
+    expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
   }
 }
 
@@ -193,6 +198,16 @@ it('rejects a failed Matrix interrupt even when the server closes', async () => 
     interruptCli: true,
   }, async ({ body }) => expect(body).toBe('ready'), deadlines, startProcess)).rejects.toThrow('did not confirm SIGINT cancellation (7)')
   await assertExited(cwd)
+})
+
+it('keeps the shutdown timeout after forcibly cleaning a tree that ignored IPC cancellation', async () => {
+  const { cwd, messages, operation } = await service('ignore-interrupt', async ({ body }) => {
+    expect(body).toBe('ready')
+  })
+  await expect(operation).rejects.toThrow(`shutdown timed out after ${deadlines.shutdown}ms`)
+  expect(await readFile(path.join(cwd, 'interrupted'), 'utf8')).toBe(await readFile(path.join(cwd, 'root.pid'), 'utf8'))
+  expect(messages.some(message => message.includes('forced cleanup passed'))).toBe(true)
+  await assertExited(cwd, ['root', 'descendant'])
 })
 
 it('bounds readiness HTTP waits without entering verification', async () => {
