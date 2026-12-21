@@ -2,7 +2,7 @@
   "name": "@xova/matrix",
   "type": "module",
   "version": "0.5.0",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.30.1",
   "description": "A configuration-driven multi-app workspace orchestration engine and CLI.",
   "license": "MIT",
   "homepage": "https://matrix.xovajs.com",
@@ -130,6 +130,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "catalog:",
+    "@oxc-project/types": "catalog:",
     "@release-it/conventional-changelog": "catalog:",
     "@types/archiver": "catalog:",
     "@types/node": "catalog:",

@@ -14,6 +14,6 @@ permissions:
   contents: read
 jobs:
   ci:
-    uses: xova-dev/actions/.github/workflows/ci.yml@95348af39699ec8e47c64f91b585a71dba80c910
+    uses: xova-dev/actions/.github/workflows/ci.yml@025eeb3676c2e1d8849c5895f8b35afd3809ce25
     with:
       full: ${{ inputs.full || false }}

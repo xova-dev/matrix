@@ -9,6 +9,8 @@
     "typecheck": "nuxt typecheck"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@nuxt/content": "catalog:",
     "@nuxtjs/i18n": "catalog:",
     "@types/node": "catalog:",

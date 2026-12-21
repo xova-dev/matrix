@@ -16,12 +16,12 @@
   "devDependencies": {
     "@types/node": "24.19.4",
     "@xova/matrix": "workspace:*",
-    "electron": "45.5.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "execa": "10.2.1",
     "pathe": "2.0.3",
-    "typescript": "7.0.2",
-    "vite": "8.4.0"
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
   }
 }

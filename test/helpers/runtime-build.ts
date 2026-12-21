@@ -219,7 +219,6 @@ export function createRuntimeBuilder(): {
           entry,
           target: 'node22',
           devtool: false,
-          experiments: { outputModule: !cjs },
           output: {
             path: out,
             filename: outputEntry,

@@ -8,7 +8,7 @@ permissions:
   id-token: write
 jobs:
   tag:
-    uses: xova-dev/actions/.github/workflows/tag.yml@95348af39699ec8e47c64f91b585a71dba80c910
+    uses: xova-dev/actions/.github/workflows/tag.yml@025eeb3676c2e1d8849c5895f8b35afd3809ce25
     secrets:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
