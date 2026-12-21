@@ -45,7 +45,7 @@ export async function terminateWindowsTree(pid, signal, timeout, runCommand = ex
     throw new Error(`Windows owned-tree teardown failed: ${result.shortMessage}\n${result.stderr}`, { cause: result })
 }
 
-/** HTTP acceptance owns service teardown; it does not assert Matrix's cancellation contract. */
+/** HTTP acceptance owns service teardown, including Matrix's workspace lease. */
 export async function withServer(command, args, { label = 'Nuxt service', ...options }, verify, timeouts = {}, startProcess = execa) {
   const { timing, ...serverOptions } = options
   const span = (phase, operation) => timing
@@ -54,7 +54,7 @@ export async function withServer(command, args, { label = 'Nuxt service', ...opt
   return span('total', () => serve(command, args, { ...serverOptions, label }, verify, timeouts, startProcess, span))
 }
 
-async function serve(command, args, { label, ...options }, verify, timeouts, startProcess, span) {
+async function serve(command, args, { label, interruptCli = false, ...options }, verify, timeouts, startProcess, span) {
   const limits = {
     startup: 60_000,
     verification: 60_000,
@@ -65,8 +65,12 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
   }
   const port = await freePort()
   const origin = `http://127.0.0.1:${port}`
-  const child = startProcess(command, args, {
+  const launchArgs = interruptCli
+    ? ['--import', new URL('./pack-dev-interrupt.mjs', import.meta.url).href, ...args]
+    : args
+  const child = startProcess(command, launchArgs, {
     ...options,
+    ipc: interruptCli,
     env: {
       ...options.env,
       PORT: String(port),
@@ -120,7 +124,12 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
   }
   const stop = async (signal, force) => {
     if (child.pid) {
-      if (process.platform === 'win32') {
+      if (interruptCli && !force) {
+        if (exit || completed)
+          throw new Error('Matrix dev exited before cancellation')
+        await child.sendMessage('interrupt')
+      }
+      else if (process.platform === 'win32') {
         if (!completed || isAlive(child.pid)) {
           await terminateWindowsTree(child.pid, signal, force ? limits.cleanup : limits.shutdown)
         }
@@ -141,6 +150,11 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
       await delay(25, undefined, { signal })
     }
     await completion
+    if (interruptCli && !force) {
+      if (exit?.code !== 130)
+        throw new Error(`Matrix dev did not confirm SIGINT cancellation (${exit?.signal ?? exit?.code})`)
+      return
+    }
     // Matrix reports our requested SIGTERM as the conventional shell exit code 143.
     const expectedTermination = requestedTermination && (exit?.code === 143 || exit?.signal === 'SIGTERM')
     if (!force && process.platform !== 'win32' && (exit?.code || exit?.signal) && !expectedTermination)
@@ -173,9 +187,11 @@ async function serve(command, args, { label, ...options }, verify, timeouts, sta
     failures.push(error)
   }
   finally {
-    const method = process.platform === 'win32'
-      ? 'Windows owned-tree taskkill /T /F (not graceful cancellation)'
-      : 'owned process-group SIGTERM'
+    const method = interruptCli
+      ? 'Matrix SIGINT via IPC'
+      : process.platform === 'win32'
+        ? 'Windows owned-tree taskkill /T /F (not graceful cancellation)'
+        : 'owned process-group SIGTERM'
     console.log(`Package server: ${label} teardown uses ${method}`)
     try {
       await phase('shutdown', limits.shutdown, signal => stop(signal, false))
@@ -473,6 +489,7 @@ async function verifyMixedNuxt(cwd, version, run, remote, extended, timings) {
   ], {
     cwd: workspace,
     label: `nuxt-${version} Matrix dev`,
+    interruptCli: process.platform === 'win32',
     timing: { timings, consumer: `nuxt-${version}`, phase: 'mixed-dev' },
     env: consumerEnv(cwd),
   }, async ({ response, body: html }, request) => {
